@@ -43,7 +43,6 @@ export class Waveform {
     // every waveform has its own copy of the default layout options, the
     // options of one waveform must not change the others (or the defaults)
     protected _waveLayoutOptions: IWaveLayoutOptions = { ...Waveform.layoutOptions }
-    protected _firstDrawing = true
     protected _latestRange: number | null = null
     protected _waveClickCallback: IWaveClickCallback | null = null
     protected _boundCanvasElementClick: ((event: MouseEvent) => void) | null = null
