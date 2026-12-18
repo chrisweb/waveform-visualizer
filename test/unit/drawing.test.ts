@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { Waveform } from '../../src/index.js'
 import { createCanvas, createWaveform, pixel, peakColumn, clearCanvas, captureWarnings, RED, GREEN, BLUE, YELLOW, BLACK, CLEAR } from './helpers.js'
 
 // four peaks: a full one, a half one, an empty one, a full one
@@ -339,5 +340,20 @@ test('drawing: a new canvas element gets painted by the next draw, also when the
 
     assert.equal(otherCanvas.width, 11)
     assert.equal(pixel(otherCanvas, peakColumn(0), 10), RED)
+
+})
+
+test('drawing: without a canvas element draw() warns and does not fail', () => {
+
+    const waveform = new Waveform({ data: [1, 2] })
+    let warnings: string[] = []
+
+    assert.doesNotThrow(() => {
+        warnings = captureWarnings(() => {
+            waveform.draw()
+        })
+    })
+
+    assert.deepEqual(warnings, ['can not draw, no canvas element set'])
 
 })

@@ -209,6 +209,12 @@ export class Waveform {
         // measure fps
         //this.fps();
 
+        if (this._canvasElement === undefined) {
+            // nothing to draw on
+            console.warn('can not draw, no canvas element set')
+            return
+        }
+
         const peaksLength = this._waveData.length
 
         if (peaksLength === 0) {
