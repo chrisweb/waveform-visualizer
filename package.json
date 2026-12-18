@@ -38,7 +38,8 @@
     "test-coverage": "npm run test-build && c8 node --test \".test-build/test/unit/*.test.js\"",
     "test-browser": "node --test --test-timeout=60000 \"test/browser/*.test.js\"",
     "example-install": "npm ci --prefix examples/simple-waveform/client && npm ci --prefix examples/simple-waveform/server",
-    "example-build": "npm run build --prefix examples/simple-waveform/client && npm run build --prefix examples/simple-waveform/server"
+    "example-build": "npm run build --prefix examples/simple-waveform/client && npm run build --prefix examples/simple-waveform/server",
+    "test-example": "npm run build && npm run example-build && node --test --test-timeout=60000 \"test/example/*.test.js\""
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
