@@ -105,9 +105,8 @@ class Waveform {
         // all the spaces, the amount of spaces is equal to the amount of peaks
         // minus one
         const canvasWidth = (peaksLength * this._waveLayoutOptions.peakWidthInPixel) + ((peaksLength - 1) * this._waveLayoutOptions.spaceWidthInPixel);
-        let peaksRange = 0;
         const peaksPercentage = peaksLength / 100;
-        peaksRange = Math.round(range * peaksPercentage);
+        const peaksRange = Math.round(range * peaksPercentage);
         // if the range did not change since last draw don't redraw
         // except if force is true
         if (peaksRange === this._latestRange && !force) {
