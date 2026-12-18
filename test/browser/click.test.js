@@ -56,6 +56,21 @@ for (const browserName of browserNames()) {
             assert.deepEqual(errors, [])
         })
 
+        test('a click on a canvas scaled with css reports the position in percent of the displayed width', async () => {
+            const { page, errors } = await openPage(browser)
+            // the canvas is 599 pixels wide but displayed 300 pixels wide
+            await addClickableWaveform(page, '300px')
+            await clickAt(page, '#c', 0.25)
+            await clickAt(page, '#c', 0.5)
+            await clickAt(page, '#c', 0.75)
+            const result = await positions(page)
+            assert.equal(result.length, 3)
+            assert.ok(near(result[0], 25), `25% reported as ${result[0]}`)
+            assert.ok(near(result[1], 50), `50% reported as ${result[1]}`)
+            assert.ok(near(result[2], 75), `75% reported as ${result[2]}`)
+            assert.deepEqual(errors, [])
+        })
+
         test('without a click callback a click causes no error', async () => {
             const { page, errors } = await openPage(browser)
             await evaluateInPage(page, async () => {

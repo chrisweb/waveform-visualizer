@@ -141,17 +141,28 @@ export class Waveform {
 
     protected _canvasElementClick(event: MouseEvent): void {
 
-        if (this._waveClickCallback !== null) {
-
-            event.preventDefault()
-
-            const canvasHorizontalPositionInPixel = this._getMouseHorizontalPosition(event)
-            const pixelsPerPercent = this._canvasElement.width / 100
-            const clickHorizontalPositionInPercent = canvasHorizontalPositionInPixel / pixelsPerPercent
-
-            this._waveClickCallback(clickHorizontalPositionInPercent)
-
+        if (this._waveClickCallback === null) {
+            return
         }
+
+        // the position of a click is measured in the pixels of the page (css
+        // pixels), so it has to be compared with the width the canvas is
+        // displayed with, which is not canvas.width (the amount of pixels
+        // that got drawn) when the canvas is scaled with css, for example
+        // with a width of 100%
+        const displayedWidthInPixel = this._canvasElement.getBoundingClientRect().width
+
+        if (displayedWidthInPixel === 0) {
+            // the canvas is not displayed
+            return
+        }
+
+        event.preventDefault()
+
+        const canvasHorizontalPositionInPixel = this._getMouseHorizontalPosition(event)
+        const clickHorizontalPositionInPercent = (canvasHorizontalPositionInPixel / displayedWidthInPixel) * 100
+
+        this._waveClickCallback(clickHorizontalPositionInPercent)
 
     }
 

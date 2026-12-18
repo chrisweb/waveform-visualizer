@@ -68,3 +68,29 @@ test('click: without a callback a click does nothing', () => {
     assert.equal(event.defaultPrevented, false)
 
 })
+
+test('click: on a canvas scaled with css the position is relative to the displayed width', () => {
+
+    const { canvas, positions } = createClickableWaveform()
+
+    // the canvas is 599 pixels wide but displayed 300 pixels wide
+    setRenderedRect(canvas, 0, 300)
+    click(canvas, 150)
+    click(canvas, 300)
+
+    assert.deepEqual(positions, [50, 100])
+
+})
+
+test('click: a click on a canvas that has no displayed width does not call the callback', () => {
+
+    const { canvas, positions } = createClickableWaveform()
+
+    setRenderedRect(canvas, 0, 0)
+
+    const event = click(canvas, 0)
+
+    assert.deepEqual(positions, [])
+    assert.equal(event.defaultPrevented, false)
+
+})
