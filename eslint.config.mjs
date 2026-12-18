@@ -53,4 +53,21 @@ export default defineConfig([
             globals: globals.node,
         },
     },
+    {
+        // the browser tests run in Node.js, but the functions they pass to
+        // page.evaluate() run in the browser page, where
+        // test/browser/helpers/page-helpers.js defined these globals
+        name: 'project/browser-tests',
+        files: ['test/browser/**', 'test/example/**'],
+        languageOptions: {
+            globals: {
+                ...globals.node,
+                ...globals.browser,
+                testLayout: 'readonly',
+                makeCanvas: 'readonly',
+                pixel: 'readonly',
+                peakColumn: 'readonly',
+            },
+        },
+    },
 ])

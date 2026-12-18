@@ -36,6 +36,7 @@
     "test-build": "tsc -p tsconfig.test.json",
     "test-unit": "npm run test-build && node --test \".test-build/test/unit/*.test.js\"",
     "test-coverage": "npm run test-build && c8 node --test \".test-build/test/unit/*.test.js\"",
+    "test-browser": "node --test --test-timeout=60000 \"test/browser/*.test.js\"",
     "example-install": "npm ci --prefix examples/simple-waveform/client && npm ci --prefix examples/simple-waveform/server",
     "example-build": "npm run build --prefix examples/simple-waveform/client && npm run build --prefix examples/simple-waveform/server"
   },
@@ -50,6 +51,7 @@
     "eslint": "10.17.0",
     "globals": "17.15.0",
     "jsdom": "31.3.0",
+    "playwright": "1.66.1",
     "rollup": "4.71.1",
     "tslib": "2.9.1",
     "typescript": "6.0.3",
