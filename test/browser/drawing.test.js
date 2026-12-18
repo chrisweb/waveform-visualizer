@@ -78,6 +78,22 @@ for (const browserName of browserNames()) {
             assert.deepEqual(errors, [])
         })
 
+        test('two waveforms on a page are painted with their own layout options', async () => {
+            const { page, errors } = await openPage(browser)
+            const result = await evaluateInPage(page, async () => {
+                const { Waveform } = await import('/waveform.js')
+                const first = makeCanvas('first')
+                const second = makeCanvas('second')
+                const firstWaveform = new Waveform({ canvasElement: first, data: [100], layout: testLayout({ peakTopFillStyle: '#0000ff' }) })
+                const secondWaveform = new Waveform({ canvasElement: second, data: [100], layout: testLayout({ peakTopFillStyle: '#ffff00' }) })
+                firstWaveform.draw()
+                secondWaveform.draw()
+                return [pixel(first, peakColumn(0), 10), pixel(second, peakColumn(0), 10)]
+            })
+            assert.deepEqual(result, [BLUE, YELLOW])
+            assert.deepEqual(errors, [])
+        })
+
         test('drawing the same range again does not repaint, force does', async () => {
             const { page, errors } = await openPage(browser)
             const result = await evaluateInPage(page, async () => {

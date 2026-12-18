@@ -40,7 +40,9 @@ export class Waveform {
     protected _canvasContext!: CanvasRenderingContext2D
     protected _canvasElement!: HTMLCanvasElement
     protected _waveData: number[] = []
-    protected _waveLayoutOptions: IWaveLayoutOptions = Waveform.layoutOptions
+    // every waveform has its own copy of the default layout options, the
+    // options of one waveform must not change the others (or the defaults)
+    protected _waveLayoutOptions: IWaveLayoutOptions = { ...Waveform.layoutOptions }
     protected _firstDrawing = true
     protected _latestRange: number | null = null
     protected _waveClickCallback: IWaveClickCallback | null = null

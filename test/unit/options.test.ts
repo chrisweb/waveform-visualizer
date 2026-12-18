@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Waveform } from '../../src/index.js'
-import { createCanvas, createWaveform, pixel, peakColumn, LAYOUT, RED } from './helpers.js'
+import { createCanvas, createWaveform, pixel, peakColumn, LAYOUT, RED, BLUE, YELLOW } from './helpers.js'
 
 test('options: a waveform can be created without options', () => {
 
@@ -145,5 +145,60 @@ test('options: destroy() can be called twice', () => {
         waveform.destroy()
         waveform.destroy()
     })
+
+})
+
+test('options: two waveforms keep their own layout options', () => {
+
+    const first = createWaveform([100], { peakTopFillStyle: '#0000ff' })
+    const second = createWaveform([100], { peakTopFillStyle: '#ffff00' })
+
+    first.waveform.draw()
+    second.waveform.draw()
+
+    assert.equal(first.waveform.getLayoutOptions().peakTopFillStyle, '#0000ff')
+    assert.equal(second.waveform.getLayoutOptions().peakTopFillStyle, '#ffff00')
+    assert.equal(pixel(first.canvas, peakColumn(0), 10), BLUE)
+    assert.equal(pixel(second.canvas, peakColumn(0), 10), YELLOW)
+
+})
+
+test('options: the layout options of a waveform do not change the defaults', () => {
+
+    const { waveform } = createWaveform([100])
+
+    waveform.setLayoutOptions({ waveHeightInPixel: 40, peakTopFillStyle: 'blue' })
+
+    assert.deepEqual(Waveform.layoutOptions, {
+        waveHeightInPixel: 100,
+        waveBackgroundFillStyle: 'transparent',
+        peakWidthInPixel: 2,
+        spaceWidthInPixel: 1,
+        waveTopPercentage: 50,
+        peakTopFillStyle: '#f222ff',
+        peakBottomFillStyle: '#ff2975',
+        peakTopProgressFillStyle: '#ffd319',
+        peakBottomProgressFillStyle: '#ff901f',
+    })
+
+})
+
+test('options: a waveform without layout options is drawn with the defaults', () => {
+
+    // another waveform with its own layout exists on the page
+    createWaveform([100]).waveform.draw()
+
+    const canvas = createCanvas()
+    const waveform = new Waveform({ canvasElement: canvas, data: [100, 100] })
+
+    waveform.draw(50)
+
+    assert.equal(canvas.width, 5)
+    assert.equal(canvas.height, 100)
+    // the first peak in the progress colors (#ffd319, #ff901f), the second one in the other colors (#f222ff, #ff2975)
+    assert.equal(pixel(canvas, peakColumn(0), 10), '255,211,25,255')
+    assert.equal(pixel(canvas, peakColumn(0), 90), '255,144,31,255')
+    assert.equal(pixel(canvas, peakColumn(1), 10), '242,34,255,255')
+    assert.equal(pixel(canvas, peakColumn(1), 90), '255,41,117,255')
 
 })

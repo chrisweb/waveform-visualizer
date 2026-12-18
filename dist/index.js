@@ -14,7 +14,9 @@ class Canvas {
 class Waveform {
     constructor(waveCoreOptions) {
         this._waveData = [];
-        this._waveLayoutOptions = Waveform.layoutOptions;
+        // every waveform has its own copy of the default layout options, the
+        // options of one waveform must not change the others (or the defaults)
+        this._waveLayoutOptions = { ...Waveform.layoutOptions };
         this._firstDrawing = true;
         this._latestRange = null;
         this._waveClickCallback = null;
