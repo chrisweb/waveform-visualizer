@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createWaveform, pixel, peakColumn, clearCanvas, captureWarnings, RED, GREEN, BLUE, YELLOW, BLACK, CLEAR } from './helpers.js'
+import { createCanvas, createWaveform, pixel, peakColumn, clearCanvas, captureWarnings, RED, GREEN, BLUE, YELLOW, BLACK, CLEAR } from './helpers.js'
 
 // four peaks: a full one, a half one, an empty one, a full one
 const DATA = [100, 50, 0, 100]
@@ -325,5 +325,19 @@ test('drawing: layout numbers that make no sense do not make draw() fail', () =>
         }, `draw() failed with the layout ${JSON.stringify(layout)}`)
 
     }
+
+})
+
+test('drawing: a new canvas element gets painted by the next draw, also when the range is the same', () => {
+
+    const { waveform } = createWaveform(DATA)
+    const otherCanvas = createCanvas()
+
+    waveform.draw(0)
+    waveform.setCanvasElement(otherCanvas)
+    waveform.draw(0)
+
+    assert.equal(otherCanvas.width, 11)
+    assert.equal(pixel(otherCanvas, peakColumn(0), 10), RED)
 
 })

@@ -84,6 +84,10 @@ export class Waveform {
         this._canvasElement = canvasElement
         this._canvasContext = canvasContext
 
+        // reset the _latestRange, the next draw has to paint
+        // the new canvas even if the range did not change
+        this._latestRange = null
+
         this._addClickWaveListener()
 
     }
