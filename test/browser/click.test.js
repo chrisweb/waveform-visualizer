@@ -89,6 +89,18 @@ for (const browserName of browserNames()) {
             assert.deepEqual(errors, [])
         })
 
+        test('setting the canvas element again does not add a second click listener', async () => {
+            const { page, errors, countClickListeners } = await openPage(browser)
+            await addClickableWaveform(page)
+            await evaluateInPage(page, () => { window.waveform.setCanvasElement(document.getElementById('c')) })
+            await clickAt(page, '#c', 0.5)
+            assert.equal((await positions(page)).length, 1)
+            if (canCountListeners) {
+                assert.equal(await countClickListeners('#c'), 1)
+            }
+            assert.deepEqual(errors, [])
+        })
+
         test('without a click callback a click causes no error', async () => {
             const { page, errors } = await openPage(browser)
             await evaluateInPage(page, async () => {

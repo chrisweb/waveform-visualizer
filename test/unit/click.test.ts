@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createWaveform, setRenderedRect, click } from './helpers.js'
+import { createCanvas, createWaveform, setRenderedRect, click } from './helpers.js'
 
 // 200 peaks, the canvas is 599 pixels wide
 const DATA = new Array<number>(200).fill(50)
@@ -104,5 +104,48 @@ test('click: after destroy() a click no longer calls the callback', () => {
     click(canvas, 100)
 
     assert.deepEqual(positions, [])
+
+})
+
+test('click: setting the same canvas element again does not add a second click listener', () => {
+
+    const { waveform, canvas, positions } = createClickableWaveform()
+
+    waveform.setCanvasElement(canvas)
+    setRenderedRect(canvas, 0, canvas.width)
+    click(canvas, 100)
+
+    assert.equal(positions.length, 1)
+
+})
+
+test('click: after another canvas element got set, only clicks on the new one call the callback', () => {
+
+    const { waveform, canvas, positions } = createClickableWaveform()
+    const otherCanvas = createCanvas()
+
+    waveform.setCanvasElement(otherCanvas)
+    setRenderedRect(canvas, 0, 300)
+    setRenderedRect(otherCanvas, 0, 300)
+    click(canvas, 75)
+    click(otherCanvas, 150)
+
+    assert.deepEqual(positions, [50])
+
+})
+
+test('click: a canvas element that can not be used does not replace the current one', () => {
+
+    const { waveform, canvas, positions } = createClickableWaveform()
+
+    assert.throws(() => {
+        waveform.setCanvasElement(null as unknown as HTMLCanvasElement)
+    })
+
+    setRenderedRect(canvas, 0, 300)
+    click(canvas, 150)
+
+    assert.equal(waveform.getCanvasElement(), canvas)
+    assert.deepEqual(positions, [50])
 
 })

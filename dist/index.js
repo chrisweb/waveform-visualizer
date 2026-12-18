@@ -35,9 +35,14 @@ class Waveform {
         }
     }
     setCanvasElement(canvasElement) {
-        this._canvasElement = canvasElement;
         const canvas = new Canvas();
-        this._canvasContext = canvas.getContext(canvasElement);
+        // this throws if the element can not be used, the current canvas
+        // element (if there is one) then stays
+        const canvasContext = canvas.getContext(canvasElement);
+        // the click listener of the canvas element that gets replaced
+        this._removeClickWaveListener();
+        this._canvasElement = canvasElement;
+        this._canvasContext = canvasContext;
         this._addClickWaveListener();
     }
     getCanvasElement() {
