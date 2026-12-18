@@ -78,6 +78,26 @@ for (const browserName of browserNames()) {
             assert.deepEqual(errors, [])
         })
 
+        test('the first peak starts at the left edge of the canvas and the last peak is complete', async () => {
+            const { page, errors } = await openPage(browser)
+            const result = await evaluateInPage(page, async () => {
+                const { Waveform } = await import('/waveform.js')
+                const row = (canvas) => Array.from({ length: canvas.width }, (_, x) => pixel(canvas, x, 10))
+                const two = makeCanvas('two')
+                new Waveform({ canvasElement: two, data: [100, 100, 100, 100], layout: testLayout() }).draw()
+                const one = makeCanvas('one')
+                new Waveform({ canvasElement: one, data: [100, 100, 100, 100], layout: testLayout({ peakWidthInPixel: 1 }) }).draw()
+                const three = makeCanvas('three')
+                new Waveform({ canvasElement: three, data: [100, 100], layout: testLayout({ peakWidthInPixel: 3 }) }).draw()
+                return { two: row(two), one: row(one), three: row(three) }
+            })
+            // peaks of 2 pixels, of 1 pixel and of 3 pixels, with 1 pixel of space between them
+            assert.deepEqual(result.two, [RED, RED, CLEAR, RED, RED, CLEAR, RED, RED, CLEAR, RED, RED])
+            assert.deepEqual(result.one, [RED, CLEAR, RED, CLEAR, RED, CLEAR, RED])
+            assert.deepEqual(result.three, [RED, RED, RED, CLEAR, RED, RED, RED])
+            assert.deepEqual(errors, [])
+        })
+
         test('two waveforms on a page are painted with their own layout options', async () => {
             const { page, errors } = await openPage(browser)
             const result = await evaluateInPage(page, async () => {

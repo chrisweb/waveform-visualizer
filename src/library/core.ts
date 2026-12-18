@@ -289,8 +289,10 @@ export class Waveform {
 
             const peakHeightInPercent = this._waveData[i]
 
-            // the horizontal position of a peak
-            const peakHorizontalPosition = ((i + 1) * this._waveLayoutOptions.peakWidthInPixel!) + (i * this._waveLayoutOptions.spaceWidthInPixel!)
+            // the horizontal position of the middle of a peak: a peak is a
+            // line, and a line gets drawn half of its width to the left and
+            // half of its width to the right of its position
+            const peakHorizontalPosition = (i * (this._waveLayoutOptions.peakWidthInPixel! + this._waveLayoutOptions.spaceWidthInPixel!)) + (this._waveLayoutOptions.peakWidthInPixel! / 2)
 
             // waveform top
             this._canvasContext.beginPath()

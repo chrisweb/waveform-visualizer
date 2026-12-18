@@ -369,3 +369,41 @@ test('drawing: new layout options show at the next draw, also when the range is 
     assert.equal(pixel(canvas, peakColumn(0), 10), BLUE)
 
 })
+
+// the color of every pixel of one row of the canvas, from left to right
+function row(canvas: HTMLCanvasElement, y: number): string[] {
+
+    return Array.from({ length: canvas.width }, (_, x) => { return pixel(canvas, x, y) })
+
+}
+
+test('drawing: the first peak starts at the left edge of the canvas and the last peak is complete', () => {
+
+    const { waveform, canvas } = createWaveform([100, 100, 100, 100])
+
+    waveform.draw()
+
+    // 4 peaks of 2 pixels with 1 pixel of space between them
+    assert.deepEqual(row(canvas, 10), [RED, RED, CLEAR, RED, RED, CLEAR, RED, RED, CLEAR, RED, RED])
+
+})
+
+test('drawing: peaks that are 1 pixel wide are sharp', () => {
+
+    const { waveform, canvas } = createWaveform([100, 100, 100, 100], { peakWidthInPixel: 1 })
+
+    waveform.draw()
+
+    assert.deepEqual(row(canvas, 10), [RED, CLEAR, RED, CLEAR, RED, CLEAR, RED])
+
+})
+
+test('drawing: peaks that are 3 pixels wide are sharp', () => {
+
+    const { waveform, canvas } = createWaveform([100, 100], { peakWidthInPixel: 3 })
+
+    waveform.draw()
+
+    assert.deepEqual(row(canvas, 10), [RED, RED, RED, CLEAR, RED, RED, RED])
+
+})
