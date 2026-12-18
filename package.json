@@ -31,7 +31,9 @@
     "watch": "npm run build -- --watch",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
-    "lint-fix": "eslint . --fix"
+    "lint-fix": "eslint . --fix",
+    "example-install": "npm ci --prefix examples/simple-waveform/client && npm ci --prefix examples/simple-waveform/server",
+    "example-build": "npm run build --prefix examples/simple-waveform/client && npm run build --prefix examples/simple-waveform/server"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

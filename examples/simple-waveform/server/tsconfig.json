@@ -1,25 +1,22 @@
 {
     "compilerOptions": {
-        "outDir": "build/",
-        "rootDir": "./src",
+        "strict": false,
+        "outDir": "build",
+        "rootDir": "src",
         "sourceMap": true,
         "noImplicitAny": true,
         "target": "esnext",
-        "module": "esnext",
-        "isolatedModules": true,
-        "incremental": true,
-        "moduleResolution": "Node",
+        "module": "nodenext",
+        "moduleResolution": "nodenext",
         "lib": [
-            "es5",
-            "es6",
-            "es7",
             "esnext"
         ],
-        "jsx": "react",
+        "types": [
+            "node"
+        ],
         "allowJs": false,
         "declaration": true,
-        "allowSyntheticDefaultImports": true, /* Allow default imports from modules with no default export. This does not affect code emit, just typechecking. */
-        "esModuleInterop": true, /* Enables emit interoperability between CommonJS and ES Modules via creation of namespace objects for all imports. Implies 'allowSyntheticDefaultImports'. */
+        "esModuleInterop": true
     },
     "exclude": [
         "node_modules",
