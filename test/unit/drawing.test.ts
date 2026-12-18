@@ -407,3 +407,37 @@ test('drawing: peaks that are 3 pixels wide are sharp', () => {
     assert.deepEqual(row(canvas, 10), [RED, RED, RED, CLEAR, RED, RED, RED])
 
 })
+
+test('drawing: a peak width and a space width given as strings are drawn like numbers', () => {
+
+    // the options are typed as numbers, but javascript code can pass the
+    // value of an input field or of an html attribute
+    const { waveform, canvas } = createWaveform([100, 100, 100, 100], {
+        peakWidthInPixel: '2' as unknown as number,
+        spaceWidthInPixel: '1' as unknown as number,
+    })
+
+    waveform.draw()
+
+    assert.equal(canvas.width, 11)
+    assert.deepEqual(row(canvas, 10), [RED, RED, CLEAR, RED, RED, CLEAR, RED, RED, CLEAR, RED, RED])
+
+})
+
+test('drawing: the range gets rounded to the nearest number of peaks', () => {
+
+    const { waveform, canvas } = createWaveform([100, 100, 100, 100])
+
+    // 40% of four peaks is 1.6 peaks: two peaks
+    waveform.draw(40)
+
+    assert.equal(pixel(canvas, peakColumn(1), 10), BLUE)
+    assert.equal(pixel(canvas, peakColumn(2), 10), RED)
+
+    // 30% of four peaks is 1.2 peaks: one peak
+    waveform.draw(30)
+
+    assert.equal(pixel(canvas, peakColumn(0), 10), BLUE)
+    assert.equal(pixel(canvas, peakColumn(1), 10), RED)
+
+})

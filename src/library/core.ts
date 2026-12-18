@@ -291,7 +291,10 @@ export class Waveform {
             // the horizontal position of the middle of a peak: a peak is a
             // line, and a line gets drawn half of its width to the left and
             // half of its width to the right of its position
-            const peakHorizontalPosition = (i * (this._waveLayoutOptions.peakWidthInPixel! + this._waveLayoutOptions.spaceWidthInPixel!)) + (this._waveLayoutOptions.peakWidthInPixel! / 2)
+            // (the two widths never get added to each other: javascript
+            // code can pass them as strings, which only multiplications
+            // and divisions turn into numbers)
+            const peakHorizontalPosition = (i * this._waveLayoutOptions.peakWidthInPixel!) + (i * this._waveLayoutOptions.spaceWidthInPixel!) + (this._waveLayoutOptions.peakWidthInPixel! / 2)
 
             // waveform top
             this._canvasContext.beginPath()
