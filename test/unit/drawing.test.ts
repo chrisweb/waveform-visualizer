@@ -357,3 +357,15 @@ test('drawing: without a canvas element draw() warns and does not fail', () => {
     assert.deepEqual(warnings, ['can not draw, no canvas element set'])
 
 })
+
+test('drawing: new layout options show at the next draw, also when the range is the same', () => {
+
+    const { waveform, canvas } = createWaveform(DATA)
+
+    waveform.draw(0)
+    waveform.setLayoutOptions({ peakTopFillStyle: '#0000ff' })
+    waveform.draw(0)
+
+    assert.equal(pixel(canvas, peakColumn(0), 10), BLUE)
+
+})

@@ -63,6 +63,9 @@ class Waveform {
         return this._waveData;
     }
     setLayoutOptions(layout) {
+        // reset the _latestRange, the next draw has to show
+        // the new layout even if the range did not change
+        this._latestRange = null;
         Object.assign(this._waveLayoutOptions, layout);
     }
     getLayoutOptions() {

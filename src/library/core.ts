@@ -118,6 +118,10 @@ export class Waveform {
 
     public setLayoutOptions(layout: IWaveLayoutOptions): void {
 
+        // reset the _latestRange, the next draw has to show
+        // the new layout even if the range did not change
+        this._latestRange = null
+
         Object.assign(this._waveLayoutOptions, layout)
 
     }
