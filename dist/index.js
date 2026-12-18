@@ -17,7 +17,6 @@ class Waveform {
         this._waveLayoutOptions = Waveform.layoutOptions;
         this._firstDrawing = true;
         this._latestRange = null;
-        this._plugins = [];
         this._waveClickCallback = null;
         if (waveCoreOptions !== undefined) {
             if (waveCoreOptions.canvasElement !== undefined) {

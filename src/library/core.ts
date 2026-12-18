@@ -43,7 +43,6 @@ export class Waveform {
     protected _waveLayoutOptions: IWaveLayoutOptions = Waveform.layoutOptions
     protected _firstDrawing = true
     protected _latestRange: number | null = null
-    protected _plugins: [] = []
     protected _waveClickCallback: IWaveClickCallback | null = null
 
     constructor(waveCoreOptions?: IWaveCoreOptions) {
