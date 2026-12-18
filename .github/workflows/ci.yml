@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main, beta]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Node.js ${{ matrix.node }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # a browser test waiting for something that never happens must not run for hours
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        node: [22, 24, 26]
+        include:
+          - os: windows-latest
+            node: 26
+    env:
+      PLAYWRIGHT_BROWSERS: chromium,firefox,webkit
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      # build, type check, unit tests with the coverage gate
+      - run: npm test
+      # the build is part of the repository, it has to match the source
+      - name: Verify that dist is up to date
+        shell: bash
+        # git status also lists new files of the build that are not committed
+        run: |
+          git status --porcelain -- dist
+          test -z "$(git status --porcelain -- dist)"
+      - name: Install the Playwright browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test-browser
+      - run: npm run example-install
+      # the example plays audio, its test only uses chromium
+      - run: npm run test-example
