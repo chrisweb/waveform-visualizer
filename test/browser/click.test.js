@@ -35,6 +35,9 @@ function positions(page) {
 
 for (const browserName of browserNames()) {
 
+    // counting listeners uses the DevTools protocol, which only Chromium has
+    const canCountListeners = browserName === 'chromium'
+
     describe(`click, ${browserName}`, () => {
 
         let browser
@@ -68,6 +71,21 @@ for (const browserName of browserNames()) {
             assert.ok(near(result[0], 25), `25% reported as ${result[0]}`)
             assert.ok(near(result[1], 50), `50% reported as ${result[1]}`)
             assert.ok(near(result[2], 75), `75% reported as ${result[2]}`)
+            assert.deepEqual(errors, [])
+        })
+
+        test('after destroy() a click no longer calls the callback', async () => {
+            const { page, errors, countClickListeners } = await openPage(browser)
+            await addClickableWaveform(page)
+            if (canCountListeners) {
+                assert.equal(await countClickListeners('#c'), 1)
+            }
+            await evaluateInPage(page, () => { window.waveform.destroy() })
+            await clickAt(page, '#c', 0.5)
+            assert.deepEqual(await positions(page), [])
+            if (canCountListeners) {
+                assert.equal(await countClickListeners('#c'), 0)
+            }
             assert.deepEqual(errors, [])
         })
 

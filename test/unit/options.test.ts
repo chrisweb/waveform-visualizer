@@ -126,3 +126,24 @@ test('options: destroy() on a waveform with a canvas does not fail', () => {
     })
 
 })
+
+test('options: destroy() on a waveform without a canvas does not fail', () => {
+
+    const waveform = new Waveform()
+
+    assert.doesNotThrow(() => {
+        waveform.destroy()
+    })
+
+})
+
+test('options: destroy() can be called twice', () => {
+
+    const { waveform } = createWaveform([1, 2, 3])
+
+    assert.doesNotThrow(() => {
+        waveform.destroy()
+        waveform.destroy()
+    })
+
+})

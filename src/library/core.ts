@@ -44,6 +44,7 @@ export class Waveform {
     protected _firstDrawing = true
     protected _latestRange: number | null = null
     protected _waveClickCallback: IWaveClickCallback | null = null
+    protected _boundCanvasElementClick: ((event: MouseEvent) => void) | null = null
 
     constructor(waveCoreOptions?: IWaveCoreOptions) {
 
@@ -129,13 +130,25 @@ export class Waveform {
 
     protected _addClickWaveListener(): void {
 
-        this._canvasElement.addEventListener('click', this._canvasElementClick.bind(this))
+        // the listener gets kept: removeEventListener only removes a listener
+        // when it gets the same function that addEventListener got, and
+        // every call of bind() creates a new function
+        this._boundCanvasElementClick = this._canvasElementClick.bind(this)
+
+        this._canvasElement.addEventListener('click', this._boundCanvasElementClick)
 
     }
 
     protected _removeClickWaveListener(): void {
 
-        this._canvasElement.removeEventListener('click', this._canvasElementClick.bind(this))
+        if (this._boundCanvasElementClick === null) {
+            // no listener got added (yet), or it already got removed
+            return
+        }
+
+        this._canvasElement.removeEventListener('click', this._boundCanvasElementClick)
+
+        this._boundCanvasElementClick = null
 
     }
 

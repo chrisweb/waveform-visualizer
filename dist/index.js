@@ -18,6 +18,7 @@ class Waveform {
         this._firstDrawing = true;
         this._latestRange = null;
         this._waveClickCallback = null;
+        this._boundCanvasElementClick = null;
         if (waveCoreOptions !== undefined) {
             if (waveCoreOptions.canvasElement !== undefined) {
                 this.setCanvasElement(waveCoreOptions.canvasElement);
@@ -64,10 +65,19 @@ class Waveform {
         return this._waveClickCallback;
     }
     _addClickWaveListener() {
-        this._canvasElement.addEventListener('click', this._canvasElementClick.bind(this));
+        // the listener gets kept: removeEventListener only removes a listener
+        // when it gets the same function that addEventListener got, and
+        // every call of bind() creates a new function
+        this._boundCanvasElementClick = this._canvasElementClick.bind(this);
+        this._canvasElement.addEventListener('click', this._boundCanvasElementClick);
     }
     _removeClickWaveListener() {
-        this._canvasElement.removeEventListener('click', this._canvasElementClick.bind(this));
+        if (this._boundCanvasElementClick === null) {
+            // no listener got added (yet), or it already got removed
+            return;
+        }
+        this._canvasElement.removeEventListener('click', this._boundCanvasElementClick);
+        this._boundCanvasElementClick = null;
     }
     _canvasElementClick(event) {
         if (this._waveClickCallback === null) {

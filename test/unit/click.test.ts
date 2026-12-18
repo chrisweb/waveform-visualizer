@@ -94,3 +94,15 @@ test('click: a click on a canvas that has no displayed width does not call the c
     assert.equal(event.defaultPrevented, false)
 
 })
+
+test('click: after destroy() a click no longer calls the callback', () => {
+
+    const { waveform, canvas, positions } = createClickableWaveform()
+
+    setRenderedRect(canvas, 0, canvas.width)
+    waveform.destroy()
+    click(canvas, 100)
+
+    assert.deepEqual(positions, [])
+
+})
