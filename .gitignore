@@ -7,3 +7,14 @@ logs
 
 # rollup-plugin-typescript2
 .rpt2_cache
+# test coverage
+coverage
+
+# compiled tests
+.test-build/
+
+# plans and design documents, they stay local
+plans/
+
+# the workspace of the coding agent
+.superpowers/
