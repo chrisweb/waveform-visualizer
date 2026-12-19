@@ -81,8 +81,8 @@ Every release follows these steps:
 1. Make sure there is a ticket (a GitHub issue) that explains everything that is in the release, like #14.
 2. Work on a ticket branch, never directly on `main`. Branch names are descriptive snake_case (`tooling_tests_and_bug_fixes`), commit messages start with the ticket number (`#14 add tests`).
 3. Merge into `main` only when everything is fully tested, for a stable release. For a beta release, merge into the `beta` branch.
-4. The user publishes the releases on npm manually: never run `npm publish`. A beta version has to be published with `npm publish --tag beta`, without the tag it becomes the `latest` version.
-5. After a release, publish a release note on GitHub with its releases tool (`gh release create`).
+4. The user publishes the releases on npm manually: never run `npm publish`, not as a dry run either. The full list of commands is in the README ("note to self: publish package on npmjs.com"): prepare everything up to its step 5 (version, branch, checks, `npm pack --dry-run`), then hand the remaining steps to the user. A beta version has to be published with `npm publish --tag beta`, without the tag it becomes the `latest` version.
+5. After the user confirmed the release is on npm (`npm view waveform-visualizer dist-tags`), publish a release note on GitHub with its releases tool (`gh release create`, a beta with `--prerelease --target beta`). The git tags have no `v` prefix (`5.0.0-beta.0`), the release titles do (`v5.0.0-beta.0`).
 6. When the stable release is done, mark the ticket as resolved, with a reference to the PR (closes PR #XY).
 
 In the PR description, refer to the ticket with `refs #N`, not `closes #N`: GitHub closes a ticket as soon as a PR with `closes #N` gets merged into `main`, which is before the release is done.
