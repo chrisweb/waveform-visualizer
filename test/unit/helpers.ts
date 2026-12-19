@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict'
+import { JSDOM } from 'jsdom'
+import { Waveform } from '../../src/index.js'
+import type { IWaveLayoutOptions } from '../../src/index.js'
+
+// jsdom provides the document, the canvas element and the events, the 2D
+// context of its canvas is a real one (from the @napi-rs/canvas package):
+// the tests read the pixels the waveform painted
+const dom = new JSDOM('<!doctype html><html><body></body></html>')
+const { document } = dom.window
+
+// every layout option, with colors that are easy to tell apart
+export const LAYOUT: IWaveLayoutOptions = {
+    waveHeightInPixel: 100,
+    waveBackgroundFillStyle: 'transparent',
+    peakWidthInPixel: 2,
+    spaceWidthInPixel: 1,
+    waveTopPercentage: 50,
+    peakTopFillStyle: '#ff0000',
+    peakBottomFillStyle: '#00ff00',
+    peakTopProgressFillStyle: '#0000ff',
+    peakBottomProgressFillStyle: '#ffff00',
+}
+
+// pixels, as pixel() returns them: 'red,green,blue,alpha'
+export const RED = '255,0,0,255'
+export const GREEN = '0,255,0,255'
+export const BLUE = '0,0,255,255'
+export const YELLOW = '255,255,0,255'
+export const BLACK = '0,0,0,255'
+export const CLEAR = '0,0,0,0'
+
+export function createCanvas(): HTMLCanvasElement {
+
+    const canvas = document.createElement('canvas')
+
+    document.body.appendChild(canvas)
+
+    return canvas
+
+}
+
+// a waveform with a canvas, the layout is LAYOUT plus the given options
+export function createWaveform(data: number[], layout: IWaveLayoutOptions = {}): { waveform: Waveform, canvas: HTMLCanvasElement } {
+
+    const canvas = createCanvas()
+
+    const waveform = new Waveform({
+        canvasElement: canvas,
+        data: data,
+        layout: { ...LAYOUT, ...layout },
+    })
+
+    return { waveform, canvas }
+
+}
+
+export function getContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+
+    const context = canvas.getContext('2d')
+
+    assert.ok(context !== null, 'the canvas has no 2D context')
+
+    return context
+
+}
+
+// the color of one pixel of the canvas
+export function pixel(canvas: HTMLCanvasElement, x: number, y: number): string {
+
+    assert.ok(x >= 0 && x < canvas.width && y >= 0 && y < canvas.height, `the pixel ${x},${y} is outside of the canvas (${canvas.width} by ${canvas.height})`)
+
+    return Array.from(getContext(canvas).getImageData(x, y, 1, 1).data).join(',')
+
+}
+
+// a column of the canvas that the peak with that index covers, with the peak
+// width (2) and the space width (1) of LAYOUT
+export function peakColumn(index: number): number {
+
+    return (index * 3) + 1
+
+}
+
+// erases everything that got painted
+export function clearCanvas(canvas: HTMLCanvasElement): void {
+
+    getContext(canvas).clearRect(0, 0, canvas.width, canvas.height)
+
+}
+
+// jsdom has no layout, the position and the size of the canvas in the page
+// (what getBoundingClientRect returns) get set by the tests
+export function setRenderedRect(canvas: HTMLCanvasElement, left: number, width: number): void {
+
+    canvas.getBoundingClientRect = () => {
+        return {
+            x: left,
+            y: 0,
+            left: left,
+            top: 0,
+            right: left + width,
+            bottom: canvas.height,
+            width: width,
+            height: canvas.height,
+            toJSON: () => { return {} },
+        }
+    }
+
+}
+
+// a click on the canvas, clientX is the horizontal position in the page
+export function click(canvas: HTMLCanvasElement, clientX: number): MouseEvent {
+
+    const event = new dom.window.MouseEvent('click', { clientX: clientX, bubbles: true, cancelable: true })
+
+    canvas.dispatchEvent(event)
+
+    return event
+
+}
+
+// runs the function and returns what it wrote with console.warn
+export function captureWarnings(run: () => void): string[] {
+
+    const warnings: string[] = []
+    const originalWarn = console.warn
+
+    console.warn = (...messages: unknown[]) => {
+        warnings.push(messages.join(' '))
+    }
+
+    try {
+        run()
+    } finally {
+        console.warn = originalWarn
+    }
+
+    return warnings
+
+}

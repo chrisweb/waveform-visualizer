@@ -42,23 +42,23 @@ export class PlayerExample {
         const songAttributes: ISoundAttributes = {
             source: [{ url: songId + '&format=mp31', codec: 'mp3' }, { url: songId + '&format=ogg1', codec: 'ogg', isPreferred: true }],
             id: songId,
-            onLoading: (loadingProgress, maximumValue, currentValue) => {
+            onLoading: () => {
                 //console.log('loading: ', loadingProgress, maximumValue, currentValue)
             },
-            onPlaying: (playingProgress, maximumValue, currentValue) => {
+            onPlaying: () => {
                 //console.log('playing: ', playingProgress, maximumValue, currentValue)
                 //console.log('firstSound.duration: ', song.duration)
             },
-            onStarted: (playTimeOffset) => {
+            onStarted: () => {
                 //console.log('started', playTimeOffset)
             },
-            onPaused: (playTimeOffset) => {
+            onPaused: () => {
                 //console.log('paused', playTimeOffset)
             },
-            onStopped: (playTimeOffset) => {
+            onStopped: () => {
                 //console.log('stopped', playTimeOffset)
             },
-            onResumed: (playTimeOffset) => {
+            onResumed: () => {
                 //console.log('resumed', playTimeOffset)
             },
             onEnded: (willPlayNext) => {

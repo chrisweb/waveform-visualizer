@@ -24,10 +24,9 @@ export declare class Waveform {
     protected _canvasElement: HTMLCanvasElement;
     protected _waveData: number[];
     protected _waveLayoutOptions: IWaveLayoutOptions;
-    protected _firstDrawing: boolean;
     protected _latestRange: number | null;
-    protected _plugins: [];
     protected _waveClickCallback: IWaveClickCallback | null;
+    protected _boundCanvasElementClick: ((event: MouseEvent) => void) | null;
     constructor(waveCoreOptions?: IWaveCoreOptions);
     setCanvasElement(canvasElement: HTMLCanvasElement): void;
     getCanvasElement(): HTMLCanvasElement;

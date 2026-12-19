@@ -1,24 +1,31 @@
 {
     "compilerOptions": {
-      "declaration": true,
-      "experimentalDecorators": true,
-      "emitDecoratorMetadata": true,
-      "module": "esnext",
-      "moduleResolution": "node",
-      "strict": true,
-      "declarationDir": "dist",
-      "noImplicitAny": true,
-      "noFallthroughCasesInSwitch": true,
-      "skipDefaultLibCheck": true,
-      "resolveJsonModule": true,
-      "allowSyntheticDefaultImports": true,
-      "skipLibCheck": true,
-      "lib": ["es2020", "dom"],
-      "target": "es2020"
+        "declaration": true,
+        "strict": true,
+        "module": "esnext",
+        "target": "es2020",
+        "moduleResolution": "bundler",
+        "noImplicitAny": true,
+        "noFallthroughCasesInSwitch": true,
+        "declarationDir": "dist",
+        "skipDefaultLibCheck": true,
+        "resolveJsonModule": true,
+        "allowSyntheticDefaultImports": true,
+        "skipLibCheck": true,
+        "lib": [
+            "es2020",
+            "dom"
+        ],
+        "types": [
+            "node"
+        ]
     },
     "exclude": [
-      "node_modules",
-      "examples",
-      "dist"
+        "node_modules",
+        "examples",
+        "dist",
+        ".test-build",
+        "coverage",
+        "plans"
     ]
-  }
+}

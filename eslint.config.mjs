@@ -1,48 +1,73 @@
-import typescriptEslint from '@typescript-eslint/eslint-plugin'
+import { defineConfig } from 'eslint/config'
+import eslintPlugin from '@eslint/js'
+import { configs as tseslintConfigs } from 'typescript-eslint'
+import stylisticPlugin from '@stylistic/eslint-plugin'
 import globals from 'globals'
-import tsParser from '@typescript-eslint/parser'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import js from '@eslint/js'
-import { FlatCompat } from '@eslint/eslintrc'
 
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = path.dirname(__filename)
-const compat = new FlatCompat({
-    baseDirectory: __dirname,
-    recommendedConfig: js.configs.recommended,
-    allConfig: js.configs.all
-})
-
-export default [{
-    ignores: ['node_modules', 'dist', 'build'],
-}, ...compat.extends('eslint:recommended', 'plugin:@typescript-eslint/recommended'), {
-    plugins: {
-        '@typescript-eslint': typescriptEslint,
+export default defineConfig([
+    {
+        name: 'project/ignores',
+        ignores: [
+            '**/node_modules',
+            '**/dist',
+            '**/build',
+            'coverage/',
+            '.test-build/',
+            // local, git-ignored folders: plans and the agent workspace
+            'plans/',
+            '.superpowers/',
+        ],
     },
-
-    languageOptions: {
-        globals: {
-            ...globals.browser,
-            ...globals.node,
+    {
+        name: 'project/recommended',
+        files: ['**/*.ts', '**/*.js', '**/*.mjs'],
+        extends: [
+            eslintPlugin.configs.recommended,
+            ...tseslintConfigs.recommended,
+        ],
+        plugins: {
+            '@stylistic': stylisticPlugin,
         },
-
-        parser: tsParser,
-        ecmaVersion: 'latest',
-        sourceType: 'module',
+        languageOptions: {
+            // the library and the example client run in browsers
+            globals: globals.browser,
+        },
+        rules: {
+            '@stylistic/quotes': ['error', 'single'],
+            '@stylistic/semi': ['error', 'never'],
+            '@typescript-eslint/naming-convention': ['error', {
+                selector: 'interface',
+                format: ['PascalCase'],
+                custom: {
+                    regex: '^I[A-Z]',
+                    match: true,
+                },
+            }],
+        },
     },
-
-    rules: {
-        quotes: ['error', 'single'],
-        semi: ['error', 'never'],
-        '@typescript-eslint/naming-convention': ['error', {
-            selector: 'interface',
-            format: ['PascalCase'],
-
-            custom: {
-                regex: '^I[A-Z]',
-                match: true,
+    {
+        // tests, the example server and the configuration files run in Node.js
+        name: 'project/node',
+        files: ['test/**', 'examples/simple-waveform/server/**', 'eslint.config.mjs', 'rollup.config.ts'],
+        languageOptions: {
+            globals: globals.node,
+        },
+    },
+    {
+        // the browser tests run in Node.js, but the functions they pass to
+        // page.evaluate() run in the browser page, where
+        // test/browser/helpers/page-helpers.js defined these globals
+        name: 'project/browser-tests',
+        files: ['test/browser/**', 'test/example/**'],
+        languageOptions: {
+            globals: {
+                ...globals.node,
+                ...globals.browser,
+                testLayout: 'readonly',
+                makeCanvas: 'readonly',
+                pixel: 'readonly',
+                peakColumn: 'readonly',
             },
-        }],
+        },
     },
-}]
+])

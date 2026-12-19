@@ -1,4 +1,4 @@
-import { Canvas } from './canvas'
+import { Canvas } from './canvas.js'
 
 export interface IWaveCoreOptions {
     canvasElement?: HTMLCanvasElement;
@@ -40,11 +40,12 @@ export class Waveform {
     protected _canvasContext!: CanvasRenderingContext2D
     protected _canvasElement!: HTMLCanvasElement
     protected _waveData: number[] = []
-    protected _waveLayoutOptions: IWaveLayoutOptions = Waveform.layoutOptions
-    protected _firstDrawing = true
+    // every waveform has its own copy of the default layout options, the
+    // options of one waveform must not change the others (or the defaults)
+    protected _waveLayoutOptions: IWaveLayoutOptions = { ...Waveform.layoutOptions }
     protected _latestRange: number | null = null
-    protected _plugins: [] = []
     protected _waveClickCallback: IWaveClickCallback | null = null
+    protected _boundCanvasElementClick: ((event: MouseEvent) => void) | null = null
 
     constructor(waveCoreOptions?: IWaveCoreOptions) {
 
@@ -72,11 +73,21 @@ export class Waveform {
 
     public setCanvasElement(canvasElement: HTMLCanvasElement): void {
 
-        this._canvasElement = canvasElement
-
         const canvas = new Canvas()
 
-        this._canvasContext = canvas.getContext(canvasElement)
+        // this throws if the element can not be used, the current canvas
+        // element (if there is one) then stays
+        const canvasContext = canvas.getContext(canvasElement)
+
+        // the click listener of the canvas element that gets replaced
+        this._removeClickWaveListener()
+
+        this._canvasElement = canvasElement
+        this._canvasContext = canvasContext
+
+        // reset the _latestRange, the next draw has to paint
+        // the new canvas even if the range did not change
+        this._latestRange = null
 
         this._addClickWaveListener()
 
@@ -106,6 +117,10 @@ export class Waveform {
 
     public setLayoutOptions(layout: IWaveLayoutOptions): void {
 
+        // reset the _latestRange, the next draw has to show
+        // the new layout even if the range did not change
+        this._latestRange = null
+
         Object.assign(this._waveLayoutOptions, layout)
 
     }
@@ -130,29 +145,52 @@ export class Waveform {
 
     protected _addClickWaveListener(): void {
 
-        this._canvasElement.addEventListener('click', this._canvasElementClick.bind(this))
+        // the listener gets kept: removeEventListener only removes a listener
+        // when it gets the same function that addEventListener got, and
+        // every call of bind() creates a new function
+        this._boundCanvasElementClick = this._canvasElementClick.bind(this)
+
+        this._canvasElement.addEventListener('click', this._boundCanvasElementClick)
 
     }
 
     protected _removeClickWaveListener(): void {
 
-        this._canvasElement.removeEventListener('click', this._canvasElementClick.bind(this))
+        if (this._boundCanvasElementClick === null) {
+            // no listener got added (yet), or it already got removed
+            return
+        }
+
+        this._canvasElement.removeEventListener('click', this._boundCanvasElementClick)
+
+        this._boundCanvasElementClick = null
 
     }
 
     protected _canvasElementClick(event: MouseEvent): void {
 
-        if (this._waveClickCallback !== null) {
-
-            event.preventDefault()
-
-            const canvasHorizontalPositionInPixel = this._getMouseHorizontalPosition(event)
-            const pixelsPerPercent = this._canvasElement.width / 100
-            const clickHorizontalPositionInPercent = canvasHorizontalPositionInPixel / pixelsPerPercent
-
-            this._waveClickCallback(clickHorizontalPositionInPercent)
-
+        if (this._waveClickCallback === null) {
+            return
         }
+
+        // the position of a click is measured in the pixels of the page (css
+        // pixels), so it has to be compared with the width the canvas is
+        // displayed with, which is not canvas.width (the amount of pixels
+        // that got drawn) when the canvas is scaled with css, for example
+        // with a width of 100%
+        const displayedWidthInPixel = this._canvasElement.getBoundingClientRect().width
+
+        if (displayedWidthInPixel === 0) {
+            // the canvas is not displayed
+            return
+        }
+
+        event.preventDefault()
+
+        const canvasHorizontalPositionInPixel = this._getMouseHorizontalPosition(event)
+        const clickHorizontalPositionInPercent = (canvasHorizontalPositionInPixel / displayedWidthInPixel) * 100
+
+        this._waveClickCallback(clickHorizontalPositionInPercent)
 
     }
 
@@ -174,6 +212,12 @@ export class Waveform {
         // measure fps
         //this.fps();
 
+        if (this._canvasElement === undefined) {
+            // nothing to draw on
+            console.warn('can not draw, no canvas element set')
+            return
+        }
+
         const peaksLength = this._waveData.length
 
         if (peaksLength === 0) {
@@ -192,11 +236,9 @@ export class Waveform {
         // minus one
         const canvasWidth = (peaksLength * this._waveLayoutOptions.peakWidthInPixel!) + ((peaksLength - 1) * this._waveLayoutOptions.spaceWidthInPixel!)
 
-        let peaksRange = 0
-
         const peaksPercentage = peaksLength / 100
 
-        peaksRange = Math.round(range * peaksPercentage)
+        const peaksRange = Math.round(range * peaksPercentage)
 
         // if the range did not change since last draw don't redraw
         // except if force is true
@@ -246,8 +288,13 @@ export class Waveform {
 
             const peakHeightInPercent = this._waveData[i]
 
-            // the horizontal position of a peak
-            const peakHorizontalPosition = ((i + 1) * this._waveLayoutOptions.peakWidthInPixel!) + (i * this._waveLayoutOptions.spaceWidthInPixel!)
+            // the horizontal position of the middle of a peak: a peak is a
+            // line, and a line gets drawn half of its width to the left and
+            // half of its width to the right of its position
+            // (the two widths never get added to each other: javascript
+            // code can pass them as strings, which only multiplications
+            // and divisions turn into numbers)
+            const peakHorizontalPosition = (i * this._waveLayoutOptions.peakWidthInPixel!) + (i * this._waveLayoutOptions.spaceWidthInPixel!) + (this._waveLayoutOptions.peakWidthInPixel! / 2)
 
             // waveform top
             this._canvasContext.beginPath()

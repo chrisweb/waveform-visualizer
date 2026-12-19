@@ -1,6 +1,6 @@
 {
   "name": "waveform-visualizer",
-  "version": "4.2.0",
+  "version": "5.0.0-beta.0",
   "description": "(audio) waveform visualizer",
   "keywords": [
     "canvas",
@@ -28,19 +28,35 @@
   },
   "scripts": {
     "build": "rollup --config rollup.config.ts --configPlugin typescript --configImportAttributesKey with",
-    "lint": "npx eslint src/**/* examples/simple-waveform/client/src**/* examples/simple-waveform/server/src**/*",
-    "lint-fix": "npx eslint src/**/* examples/simple-waveform/client/src**/* examples/simple-waveform/server/src**/* --fix"
+    "watch": "npm run build -- --watch",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "lint-fix": "eslint . --fix",
+    "test": "npm run build && npm run typecheck && npm run test-coverage",
+    "test-build": "tsc -p tsconfig.test.json",
+    "test-unit": "npm run test-build && node --test \".test-build/test/unit/*.test.js\"",
+    "test-coverage": "npm run test-build && c8 node --test \".test-build/test/unit/*.test.js\"",
+    "test-browser": "node --test --test-timeout=60000 \"test/browser/*.test.js\"",
+    "example-install": "npm ci --prefix examples/simple-waveform/client && npm ci --prefix examples/simple-waveform/server",
+    "example-build": "npm run build --prefix examples/simple-waveform/client && npm run build --prefix examples/simple-waveform/server",
+    "test-example": "npm run build && npm run example-build && node --test --test-timeout=60000 \"test/example/*.test.js\""
   },
   "devDependencies": {
-    "@rollup/plugin-node-resolve": "^16.0.1",
-    "@rollup/plugin-typescript": "12.1.2",
-    "@types/node": "^22.13.13",
-    "@typescript-eslint/eslint-plugin": "8.27.0",
-    "@typescript-eslint/parser": "8.27.0",
-    "eslint": "9.23.0",
-    "eslint-plugin-import": "2.31.0",
-    "rollup": "4.37.0",
-    "typescript": "5.8.2"
+    "@eslint/js": "10.0.1",
+    "@napi-rs/canvas": "1.2.1",
+    "@rollup/plugin-typescript": "12.4.0",
+    "@stylistic/eslint-plugin": "6.1.0",
+    "@types/jsdom": "30.0.0",
+    "@types/node": "26.6.12",
+    "c8": "12.0.0",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
+    "jsdom": "31.3.0",
+    "playwright": "1.66.1",
+    "rollup": "4.71.1",
+    "tslib": "2.9.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0"
   },
   "type": "module"
 }

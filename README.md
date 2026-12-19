@@ -248,8 +248,8 @@ export default WaveformComponent
 
 * canvasElement?: [HTMLCanvasElement] (optional, if not set here you must use the **setCanvasElement** method) the canvas element that will get used to draw the waveform
 * data?: [number[]], (optional, if not set here you must use the **setWaveData** method) an array of numbers (list of peaks values)
-* layout?: [IWaveLayoutOptions], (optional, if not set the waveform will use its own default values, can be set later using the **setWaveData** method) a layout options object (for a full list of layout options check out the next [layout options chapter](#layout-options))
-* waveformClickCallback?: [IWaveClickCallback], (optional, if not set here you must use the **setWaveformClickCallback** method) a callback function that will get triggered when the user clicks on the waveform, the first parameter of the callback is a number, it tells you the horizontal position of the click, for example a value of 50 means the user clicked in the middle of the waveform, based on that number you can tell your player to seek to that position of the sound (song), to see a working example check out the client source code of [simple waveform example](/examples/simple-waveform/README.md)
+* layout?: [IWaveLayoutOptions], (optional, if not set the waveform will use its own default values, can be set later using the **setLayoutOptions** method) a layout options object (for a full list of layout options check out the next [layout options chapter](#layout-options))
+* waveformClickCallback?: [IWaveClickCallback], (optional, if not set here you must use the **setWaveformClickCallback** method) a callback function that will get triggered when the user clicks on the waveform, the first parameter of the callback is a number, it tells you the horizontal position of the click in percent of the width the canvas is displayed with, for example a value of 50 means the user clicked in the middle of the waveform, based on that number you can tell your player to seek to that position of the sound (song), to see a working example check out the client source code of [simple waveform example](/examples/simple-waveform/README.md)
 
 ## layout options
 
@@ -278,8 +278,8 @@ Note: there is no option for the width of a waveform, the width will be determin
 * setLayoutOptions(layout: IWaveLayoutOptions): void, to pass new layout options to the waveform and change all or some of the layout options after the initialization of the waveform
 * getLayoutOptions(): IWaveLayoutOptions, to get the current layout options
 * setWaveformClickCallback(waveformClickCallback: IWaveClickCallback): void, to add the click callback to the waveform (which will get triggered when the user clicks on the canvas of the waveform)
-* getWaveformClickCallback(): IWaveClickCallback, to get the current click callback
-* draw(range: number, force: boolean): void, if range is not set it will be zero by default, draw will tell the waveform to draw the peaks, range is a percentage value (it must be a number between 0 and 100) the color of the peaks inside of the range percentage can get drawn using a different color to show the current playing progress of the sound (or song), if force is set to true (default false) then the waveform will perform a redraw even if the range did not change (and wave data did not change) since last call
+* getWaveformClickCallback(): IWaveClickCallback | null, to get the current click callback (null if none got set)
+* draw(range: number, force: boolean): void, if range is not set it will be zero by default, draw will tell the waveform to draw the peaks, range is a percentage value (it must be a number between 0 and 100) the color of the peaks inside of the range percentage can get drawn using a different color to show the current playing progress of the sound (or song), the waveform only performs a redraw if the range changed, or if wave data, layout options or a canvas element got set since the last call, if force is set to true (default false) then the waveform will perform a redraw in any case
 * destroy(): void, tells the waveform visualizer to shutdown, which removes the click listener
 
 ## development: build
@@ -306,17 +306,47 @@ to build the distributions, use the following command:
 
 `npm run build`
 
-in development you can use watch to have the build getting rebuild every time you edit code / save one of the typescript files  
+Note: the build (the `dist` folder) is part of the repository, when you change the source code, rebuild it and commit it together with your changes
 
 ## development: watch
+
+in development you can use watch to have the build getting rebuild every time you edit code / save one of the typescript files  
 
 `npm run watch`
 
 ## development: linting
 
-to lint the typescript files  
+to lint the code (the waveform visualizer, the tests and the examples)  
 
 `npm run lint`
+
+## development: tests
+
+to build the waveform visualizer, type check it and run the unit tests (they run in nodejs, on a real canvas, and fail if the code coverage is below 100%):  
+
+`npm test`
+
+the browser tests use the build of the waveform visualizer in real browsers, using [Playwright](https://playwright.dev), install the browsers once:  
+
+`npx playwright install chromium firefox webkit`
+
+then run the browser tests (in chromium), after a change of the source code run `npm run build` first:  
+
+`npm run test-browser`
+
+to run the browser tests in other browsers, set **PLAYWRIGHT_BROWSERS** to a comma separated list of browsers (chromium, firefox, webkit), for example in a bash shell:  
+
+`PLAYWRIGHT_BROWSERS=chromium,firefox,webkit npm run test-browser`
+
+the simple waveform example has its own test, it builds the example, starts its server and uses the page like a user would:  
+
+`npm run example-install` (only once)  
+`npm run test-example`
+
+to run a single test, use its name:  
+
+`npm run test-build` (compiles the unit tests)  
+`node --test --test-name-pattern="a peak of 0 paints nothing" ".test-build/test/unit/*.test.js"`
 
 ## changelog
 
@@ -332,7 +362,7 @@ follow the instructions in the previous section ["development: build"](#developm
 
 `git clone git@github.com:YOUR_USERNAME/waveform-visualizer.git`
 
-when you are done coding, commit your local changes (if your commit is related to a ticket start your commit message with the "#TICKER_NUMBER", this will "link" the commit to the ticket)  
+when you are done coding, run the linting (`npm run lint`) and the tests (`npm test` and `npm run test-browser`, see ["development: tests"](#development-tests)), then commit your local changes (if your commit is related to a ticket start your commit message with the "#TICKER_NUMBER", this will "link" the commit to the ticket)  
 
 `git commit -m "#TICKER_NUMBER commit message"`
 
@@ -349,6 +379,10 @@ login to npmjs.com
 publish a new version on npmjs  
 
 `npm publish`
+
+a beta version (for example 5.0.0-beta.0) has to be published with the beta tag, without the tag it would become the version that `npm i waveform-visualizer` installs  
+
+`npm publish --tag beta`
 
 ## license
 

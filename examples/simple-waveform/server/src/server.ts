@@ -1,4 +1,4 @@
-﻿// vendor
+// vendor
 import express from 'express'
 import { SendFileOptions } from 'express-serve-static-core'
 
@@ -32,7 +32,6 @@ export class Server {
         this.application.use('/client', express.static(path.join(ROOTPATH, 'client', 'build')))
         this.application.use('/dist', express.static(path.join(ROOTPATH, '..', '..', 'dist')))
         this.application.use('/node_modules/web-audio-api-player/dist', express.static(path.join(ROOTPATH, 'client', 'node_modules', 'web-audio-api-player', 'dist')))
-        this.application.use('/node_modules/waveform-visualizer/dist', express.static(path.join(ROOTPATH, 'client', 'node_modules', 'waveform-visualizer', 'dist')))
 
         this.application.get('/', (request: express.Request, response: express.Response) => {
 
