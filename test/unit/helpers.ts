@@ -1,13 +1,34 @@
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
+import { configMocks, mockResizeObserver, mockViewport } from 'jsdom-testing-mocks'
 import { Waveform } from '../../src/index.js'
-import type { IWaveLayoutOptions } from '../../src/index.js'
+import type { IWaveData, IWaveLayoutOptions } from '../../src/index.js'
 
 // jsdom provides the document, the canvas element and the events, the 2D
 // context of its canvas is a real one (from the @napi-rs/canvas package):
 // the tests read the pixels the waveform painted
 const dom = new JSDOM('<!doctype html><html><body></body></html>')
 const { document } = dom.window
+
+// the page, for the tests that change it
+export const page = dom.window
+
+// jsdom has no ResizeObserver, and the media queries of its matchMedia never
+// change: the jsdom-testing-mocks package adds both, it looks for these globals
+Object.assign(globalThis, {
+    window: dom.window,
+    document: dom.window.document,
+    HTMLElement: dom.window.HTMLElement,
+    DOMRect: dom.window.DOMRect,
+    MediaQueryListEvent: class extends dom.window.Event {},
+})
+
+const nothing = () => { /* the tests clean up themselves */ }
+
+configMocks({ beforeAll: nothing, beforeEach: nothing, afterEach: nothing, afterAll: nothing, act: (run: () => void) => { run() } })
+
+export const resizeObserver = mockResizeObserver()
+export const viewport = mockViewport({ width: '1200px', height: '800px', prefersColorScheme: 'light', resolution: '1dppx' })
 
 // every layout option, with colors that are easy to tell apart
 export const LAYOUT: IWaveLayoutOptions = {
@@ -41,7 +62,7 @@ export function createCanvas(): HTMLCanvasElement {
 }
 
 // a waveform with a canvas, the layout is LAYOUT plus the given options
-export function createWaveform(data: number[], layout: IWaveLayoutOptions = {}): { waveform: Waveform, canvas: HTMLCanvasElement } {
+export function createWaveform(data: IWaveData, layout: IWaveLayoutOptions = {}): { waveform: Waveform, canvas: HTMLCanvasElement } {
 
     const canvas = createCanvas()
 

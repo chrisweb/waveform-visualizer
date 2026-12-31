@@ -12,6 +12,113 @@ class Canvas {
     }
 }
 
+function paint(canvasElement, context, painting) {
+    const { channels, playedPeaksAmount, canvasWidth, canvasHeight, peakWidth, spaceWidth, topPercentage, colors } = painting;
+    // setting the dimensions also erases the canvas and resets its context
+    canvasElement.height = canvasHeight;
+    canvasElement.width = canvasWidth;
+    // each peak is a line and the line width is the peak width
+    context.lineWidth = peakWidth;
+    // the max height of the top peaks and of the bottom peaks
+    const topMaxHeight = canvasHeight * (topPercentage / 100);
+    const bottomMaxHeight = canvasHeight * ((100 - topPercentage) / 100);
+    context.fillStyle = colors.background;
+    context.fillRect(0, 0, canvasWidth, canvasHeight);
+    const paintLine = (horizontalPosition, height, color) => {
+        context.beginPath();
+        context.moveTo(horizontalPosition, topMaxHeight);
+        context.lineTo(horizontalPosition, topMaxHeight + height);
+        context.strokeStyle = color;
+        context.stroke();
+    };
+    channels.top.forEach((topPeakInPercent, index) => {
+        const isPlayed = index < playedPeaksAmount;
+        // the horizontal position of the middle of a peak: a line gets drawn
+        // half of its width to the left and half of its width to the right
+        // of its position
+        const horizontalPosition = (index * (peakWidth + spaceWidth)) + (peakWidth / 2);
+        paintLine(horizontalPosition, -topMaxHeight * (topPeakInPercent / 100), isPlayed ? colors.topProgress : colors.top);
+        paintLine(horizontalPosition, bottomMaxHeight * (channels.bottom[index] / 100), isPlayed ? colors.bottomProgress : colors.bottom);
+    });
+}
+
+function hasChannels(data) {
+    return Array.isArray(data[0]);
+}
+function toChannels(data) {
+    if (!hasChannels(data)) {
+        return { top: data, bottom: data };
+    }
+    const [top, bottom = top] = data;
+    const peaksAmount = Math.max(top.length, bottom.length);
+    // a channel that is shorter ends with silence
+    const fill = (peaks) => {
+        return Array.from({ length: peaksAmount }, (_, index) => { return peaks[index] ?? 0; });
+    };
+    return { top: fill(top), bottom: fill(bottom) };
+}
+
+// what the user does with the waveform to change the position of the player
+class Seeking {
+    constructor(canvasElement, getCallback) {
+        this._onClick = (event) => {
+            const callback = this._getCallback();
+            if (callback === null) {
+                return;
+            }
+            const positionInPercent = this._getPositionInPercent(event);
+            if (positionInPercent === null) {
+                return;
+            }
+            event.preventDefault();
+            callback(positionInPercent);
+        };
+        this._canvasElement = canvasElement;
+        this._getCallback = getCallback;
+        this._canvasElement.addEventListener('click', this._onClick);
+    }
+    stop() {
+        this._canvasElement.removeEventListener('click', this._onClick);
+    }
+    // null if the canvas is not displayed
+    _getPositionInPercent(event) {
+        // the position of a click is measured in the pixels of the page (css
+        // pixels), so it has to be compared with the width the canvas is
+        // displayed with, which is not canvas.width (the amount of pixels
+        // that got drawn) when the canvas is scaled with css, for example
+        // with a width of 100%
+        const rectangle = this._canvasElement.getBoundingClientRect();
+        if (rectangle.width === 0) {
+            return null;
+        }
+        const positionInPercent = ((event.clientX - rectangle.left) / rectangle.width) * 100;
+        // the position can be outside of the canvas: a click triggered by a
+        // script has the position 0 in the page, and the edges of the canvas
+        // can be between two pixels
+        return Math.min(100, Math.max(0, positionInPercent));
+    }
+}
+
+// the colors that get used when a color option is not set
+const DEFAULT_COLORS = {
+    background: 'transparent',
+    top: '#f222ff',
+    bottom: '#ff2975',
+    topProgress: '#ffd319',
+    bottomProgress: '#ff901f',
+};
+const DEFAULT_LAYOUT_OPTIONS = {
+    waveHeightInPixel: 100,
+    waveBackgroundFillStyle: DEFAULT_COLORS.background,
+    peakWidthInPixel: 2,
+    spaceWidthInPixel: 1,
+    waveTopPercentage: 50,
+    peakTopFillStyle: DEFAULT_COLORS.top,
+    peakBottomFillStyle: DEFAULT_COLORS.bottom,
+    peakTopProgressFillStyle: DEFAULT_COLORS.topProgress,
+    peakBottomProgressFillStyle: DEFAULT_COLORS.bottomProgress,
+};
+
 class Waveform {
     constructor(waveCoreOptions) {
         this._waveData = [];
@@ -22,7 +129,7 @@ class Waveform {
         // the layout options of the latest drawing
         this._latestLayoutOptions = {};
         this._waveClickCallback = null;
-        this._boundCanvasElementClick = null;
+        this._seeking = null;
         if (waveCoreOptions !== undefined) {
             if (waveCoreOptions.canvasElement !== undefined) {
                 this.setCanvasElement(waveCoreOptions.canvasElement);
@@ -43,14 +150,14 @@ class Waveform {
         // this throws if the element can not be used, the current canvas
         // element (if there is one) then stays
         const canvasContext = canvas.getContext(canvasElement);
-        // the click listener of the canvas element that gets replaced
-        this._removeClickWaveListener();
+        // the listeners of the canvas element that gets replaced
+        this._seeking?.stop();
         this._canvasElement = canvasElement;
         this._canvasContext = canvasContext;
         // reset the _latestRange, the next draw has to paint
         // the new canvas even if the range did not change
         this._latestRange = null;
-        this._addClickWaveListener();
+        this._seeking = new Seeking(canvasElement, () => { return this._waveClickCallback; });
     }
     getCanvasElement() {
         return this._canvasElement;
@@ -61,6 +168,9 @@ class Waveform {
         this._latestRange = null;
         // no data (for example a song that has no peaks) is the same as empty data
         this._waveData = data ?? [];
+        if (hasChannels(this._waveData) && this._waveData.length > 2) {
+            console.warn(`only the first two channels get drawn, the wave data has ${this._waveData.length}`);
+        }
     }
     getWaveData() {
         return this._waveData;
@@ -79,48 +189,6 @@ class Waveform {
     getWaveformClickCallback() {
         return this._waveClickCallback;
     }
-    _addClickWaveListener() {
-        // the listener gets kept: removeEventListener only removes a listener
-        // when it gets the same function that addEventListener got, and
-        // every call of bind() creates a new function
-        this._boundCanvasElementClick = this._canvasElementClick.bind(this);
-        this._canvasElement.addEventListener('click', this._boundCanvasElementClick);
-    }
-    _removeClickWaveListener() {
-        if (this._boundCanvasElementClick === null) {
-            // no listener got added (yet), or it already got removed
-            return;
-        }
-        this._canvasElement.removeEventListener('click', this._boundCanvasElementClick);
-        this._boundCanvasElementClick = null;
-    }
-    _canvasElementClick(event) {
-        if (this._waveClickCallback === null) {
-            return;
-        }
-        // the position of a click is measured in the pixels of the page (css
-        // pixels), so it has to be compared with the width the canvas is
-        // displayed with, which is not canvas.width (the amount of pixels
-        // that got drawn) when the canvas is scaled with css, for example
-        // with a width of 100%
-        const displayedWidthInPixel = this._canvasElement.getBoundingClientRect().width;
-        if (displayedWidthInPixel === 0) {
-            // the canvas is not displayed
-            return;
-        }
-        event.preventDefault();
-        const canvasHorizontalPositionInPixel = this._getMouseHorizontalPosition(event);
-        const clickHorizontalPositionInPercent = (canvasHorizontalPositionInPixel / displayedWidthInPixel) * 100;
-        // the position can be outside of the canvas: a click triggered by a
-        // script has the position 0 in the page, and the edges of the canvas
-        // can be between two pixels
-        this._waveClickCallback(Math.min(100, Math.max(0, clickHorizontalPositionInPercent)));
-    }
-    _getMouseHorizontalPosition(event) {
-        const boundingClientRectangle = this._canvasElement.getBoundingClientRect();
-        const position = event.clientX - boundingClientRectangle.left;
-        return position;
-    }
     _didLayoutChange() {
         const optionNames = Object.keys(this._waveLayoutOptions);
         return optionNames.some((optionName) => {
@@ -132,14 +200,13 @@ class Waveform {
      * @param range
      */
     draw(range = 0, force = false) {
-        // measure fps
-        //this.fps();
         if (this._canvasElement === undefined) {
             // nothing to draw on
             console.warn('can not draw, no canvas element set');
             return;
         }
-        const peaksLength = this._waveData.length;
+        const channels = toChannels(this._waveData);
+        const peaksLength = channels.top.length;
         if (peaksLength === 0) {
             // nothing to draw
             console.warn('can not draw, peaks array (waveData) is empty');
@@ -149,10 +216,6 @@ class Waveform {
             console.warn('range value must be >= 0 and <= 100');
             return;
         }
-        // the canvas width is the width of all the peaks, plus the width of
-        // all the spaces, the amount of spaces is equal to the amount of peaks
-        // minus one
-        const canvasWidth = (peaksLength * this._waveLayoutOptions.peakWidthInPixel) + ((peaksLength - 1) * this._waveLayoutOptions.spaceWidthInPixel);
         const peaksPercentage = peaksLength / 100;
         // a range that is not a number is a range of 0: the progress of a song
         // is NaN as long as its duration is not known
@@ -164,68 +227,36 @@ class Waveform {
         }
         this._latestRange = peaksRange;
         this._latestLayoutOptions = { ...this._waveLayoutOptions };
-        const canvasHeight = this._waveLayoutOptions.waveHeightInPixel;
-        // canvas dimensions
-        this._canvasElement.height = canvasHeight;
-        this._canvasElement.width = canvasWidth;
-        // each peak is the line and the line width is the peak width
-        this._canvasContext.lineWidth = this._waveLayoutOptions.peakWidthInPixel;
-        // the max height of the top peaks
-        const topPeakMaxHeightInPixel = this._waveLayoutOptions.waveHeightInPixel * (this._waveLayoutOptions.waveTopPercentage / 100);
-        // the max height of the bottom peaks
-        const bottomPeakMaxHeightInPixel = this._waveLayoutOptions.waveHeightInPixel * ((100 - this._waveLayoutOptions.waveTopPercentage) / 100);
-        // canvas background fill style
-        this._canvasContext.fillStyle = this._waveLayoutOptions.waveBackgroundFillStyle || 'transparent';
-        this._canvasContext.fillRect(0, 0, canvasWidth, canvasHeight);
-        let i;
-        for (i = 0; i < peaksLength; i++) {
-            let topStrokeFillStyle;
-            let bottomStrokeFillStyle;
-            if (i < peaksRange) {
-                topStrokeFillStyle = this._waveLayoutOptions.peakTopProgressFillStyle || '#ffd319';
-                bottomStrokeFillStyle = this._waveLayoutOptions.peakBottomProgressFillStyle || '#ff901f';
-            }
-            else {
-                topStrokeFillStyle = this._waveLayoutOptions.peakTopFillStyle || '#f222ff';
-                bottomStrokeFillStyle = this._waveLayoutOptions.peakBottomFillStyle || '#ff2975';
-            }
-            const peakHeightInPercent = this._waveData[i];
-            // the horizontal position of the middle of a peak: a peak is a
-            // line, and a line gets drawn half of its width to the left and
-            // half of its width to the right of its position
-            // (the two widths never get added to each other: javascript
-            // code can pass them as strings, which only multiplications
-            // and divisions turn into numbers)
-            const peakHorizontalPosition = (i * this._waveLayoutOptions.peakWidthInPixel) + (i * this._waveLayoutOptions.spaceWidthInPixel) + (this._waveLayoutOptions.peakWidthInPixel / 2);
-            // waveform top
-            this._canvasContext.beginPath();
-            this._canvasContext.moveTo(peakHorizontalPosition, topPeakMaxHeightInPixel);
-            this._canvasContext.lineTo(peakHorizontalPosition, topPeakMaxHeightInPixel - (topPeakMaxHeightInPixel * (peakHeightInPercent / 100)));
-            this._canvasContext.strokeStyle = topStrokeFillStyle;
-            this._canvasContext.stroke();
-            // waveform bottom
-            this._canvasContext.beginPath();
-            this._canvasContext.moveTo(peakHorizontalPosition, topPeakMaxHeightInPixel);
-            this._canvasContext.lineTo(peakHorizontalPosition, topPeakMaxHeightInPixel + (bottomPeakMaxHeightInPixel * (peakHeightInPercent / 100)));
-            this._canvasContext.strokeStyle = bottomStrokeFillStyle;
-            this._canvasContext.stroke();
-        }
+        const layout = this._waveLayoutOptions;
+        // javascript code can pass the widths as strings
+        const peakWidth = Number(layout.peakWidthInPixel);
+        const spaceWidth = Number(layout.spaceWidthInPixel);
+        paint(this._canvasElement, this._canvasContext, {
+            channels: channels,
+            playedPeaksAmount: peaksRange,
+            // the canvas width is the width of all the peaks, plus the width of
+            // all the spaces, the amount of spaces is equal to the amount of
+            // peaks minus one
+            canvasWidth: (peaksLength * peakWidth) + ((peaksLength - 1) * spaceWidth),
+            canvasHeight: layout.waveHeightInPixel,
+            peakWidth: peakWidth,
+            spaceWidth: spaceWidth,
+            topPercentage: layout.waveTopPercentage,
+            colors: {
+                background: layout.waveBackgroundFillStyle || DEFAULT_COLORS.background,
+                top: layout.peakTopFillStyle || DEFAULT_COLORS.top,
+                bottom: layout.peakBottomFillStyle || DEFAULT_COLORS.bottom,
+                topProgress: layout.peakTopProgressFillStyle || DEFAULT_COLORS.topProgress,
+                bottomProgress: layout.peakBottomProgressFillStyle || DEFAULT_COLORS.bottomProgress,
+            },
+        });
     }
     destroy() {
-        this._removeClickWaveListener();
+        this._seeking?.stop();
     }
 }
-Waveform.layoutOptions = {
-    waveHeightInPixel: 100,
-    waveBackgroundFillStyle: 'transparent',
-    peakWidthInPixel: 2,
-    spaceWidthInPixel: 1,
-    waveTopPercentage: 50,
-    peakTopFillStyle: '#f222ff',
-    peakBottomFillStyle: '#ff2975',
-    peakTopProgressFillStyle: '#ffd319',
-    peakBottomProgressFillStyle: '#ff901f'
-};
+// the default values, every waveform starts with a copy of them
+Waveform.layoutOptions = { ...DEFAULT_LAYOUT_OPTIONS };
 
 export { Waveform };
 //# sourceMappingURL=index.js.map
