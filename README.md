@@ -26,6 +26,8 @@ Note: the package is an ES module, it has no dependencies and its typescript typ
 
 [Try every option on the demo page](https://chrisweb.github.io/waveform-visualizer/), it also shows you the code for your settings
 
+The song on the demo page is [Synthwave Vibe](https://meydan.bandcamp.com/track/synthwave-vibe) by Meydän ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), it is not part of the npm package
+
 Check out the [simple waveform example](/examples/simple-waveform/README.md), a waveform with a player
 
 ## documentation
