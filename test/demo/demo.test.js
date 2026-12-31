@@ -201,6 +201,14 @@ for (const browserName of browserNames()) {
             assert.deepEqual(errors, [])
         })
 
+        test('the page leads to the two projects that go with the library', async () => {
+            const { page } = await openDemo(browser)
+            const projects = page.getByRole('region', { name: 'Goes well with' })
+            for (const [name, repository] of [['Waveform data generator', 'waveform-data-generator'], ['Web audio API player', 'web-audio-api-player']]) {
+                assert.equal(await projects.getByRole('link', { name }).getAttribute('href'), `https://github.com/chrisweb/${repository}`)
+            }
+        })
+
         test('every setting changes the waveform and the code', async () => {
             const { page, errors } = await openDemo(browser)
             const code = () => page.locator('#code').textContent()

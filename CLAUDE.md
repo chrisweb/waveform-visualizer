@@ -47,7 +47,7 @@ Rules:
 
 ### Running the example
 
-`examples/demo` is the demo page on GitHub Pages (https://chrisweb.github.io/waveform-visualizer/), published by `.github/workflows/demo.yml` from `beta`. For the stable release of version 5 its branch has to become `main` (see the README, publish step 1). It has to work on iOS 16: no CSS nesting, `light-dark()` or `color-mix()` in its stylesheet. Its song (CC BY 4.0, `CREDITS.txt`) must stay credited on the page, `song.js` has the peaks of exactly this file, and it only gets loaded when somebody presses play.
+`examples/demo` is the demo page on GitHub Pages (https://chrisweb.github.io/waveform-visualizer/), published by `.github/workflows/demo.yml` from `beta`. For the stable release of version 5 its branch has to become `main` (see the README, publish step 1). It has to work on iOS 16: no CSS nesting, `light-dark()` or `color-mix()` in its stylesheet. Its song (CC BY 4.0, `CREDITS.txt`) must stay credited on the page, `song.js` has the peaks of exactly this file (made with waveform-data-generator, the command is in it), and it only gets loaded when somebody presses play.
 
 `examples/simple-waveform` has two separate packages, `client` and `server`, each with its own `package.json` and lockfile. Build the library first (`npm run build`), then `npm run example-install` and `npm run example-build`, then `npm run start` in `server` and open http://127.0.0.1:35000/ (the server reads the `PORT` environment variable). Stop the server when done and check that the port is free.
 

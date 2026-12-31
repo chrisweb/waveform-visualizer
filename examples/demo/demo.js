@@ -1,5 +1,5 @@
 import { Waveform } from './dist/index.js'
-import { DURATION_IN_SECONDS, left, right } from './song.js'
+import { DURATION_IN_SECONDS, left, mono, right } from './song.js'
 
 const find = (id) => document.getElementById(id)
 
@@ -10,9 +10,6 @@ const playButton = find('play')
 const song = find('song')
 
 const SONG_URL = './synthwave_vibe_meydan.mp3'
-
-// one waveform for both channels
-const mono = left.map((peak, index) => Math.max(peak, right[index]))
 
 const COLORS = {
     variables: {
