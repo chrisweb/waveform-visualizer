@@ -2,8 +2,9 @@ import { Canvas } from './canvas.js'
 import { ColorReader, dependsOnPage, watchTheme } from './colors.js'
 import type { IWaveColors } from './painting.js'
 import { paint } from './painting.js'
-import { hasChannels, toChannels } from './peaks.js'
+import { fitPeaks, hasChannels, toChannels } from './peaks.js'
 import { Seeking } from './seeking.js'
+import { getContentWidth, getDisplayedSize, getGeometry, watchPixelRatio, watchSize } from './sizing.js'
 import { DEFAULT_COLORS, DEFAULT_LAYOUT_OPTIONS } from './options.js'
 import type { IWaveClickCallback, IWaveCoreOptions, IWaveData, IWaveLayoutOptions } from './options.js'
 
@@ -24,7 +25,8 @@ export class Waveform {
     // paint in any case
     protected _painted: unknown[] | null = null
     protected _colorReader: ColorReader | null = null
-    protected _stopWatchingTheme: (() => void) | null = null
+    // what gets watched to know when to paint again, by name
+    protected _watchers = new Map<string, { subject: object, stop: () => void }>()
     protected _isDestroyed = false
     protected _waveClickCallback: IWaveClickCallback | null = null
     protected _seeking: Seeking | null = null
@@ -172,17 +174,54 @@ export class Waveform {
     protected _paint(): void {
 
         const layout = this._waveLayoutOptions
+        const canvasElement = this._canvasElement
         const channels = toChannels(this._waveData)
-        const peaksAmount = channels.top.length
 
-        if (peaksAmount === 0) {
+        if (channels.top.length === 0) {
             return
+        }
+
+        let availableWidth: number | null = null
+
+        if (layout.fitContainer) {
+
+            if (canvasElement.parentElement === null) {
+                console.warn('can not draw, the canvas element has no parent element to fit into')
+                return
+            }
+
+            availableWidth = getContentWidth(canvasElement.parentElement)
+
+        }
+
+        const pixelRatio = canvasElement.ownerDocument.defaultView!.devicePixelRatio
+        const geometry = getGeometry(layout, channels.top.length, availableWidth, pixelRatio)
+        const { peaksAmount, canvasWidth, canvasHeight, ratio } = geometry
+        const displayedSize = getDisplayedSize(canvasElement)
+
+        if (layout.sharp) {
+            displayedSize.setStyle('height', `${canvasHeight / ratio}px`)
+        } else {
+            displayedSize.undo()
+        }
+
+        if (peaksAmount < 1) {
+            // the container is not displayed (or too narrow). The canvas
+            // already gets its height, the page must not move when the
+            // container shows up
+            canvasElement.height = canvasHeight
+            this._painted = null
+            return
+        }
+
+        if (layout.sharp) {
+            displayedSize.setStyle('width', `${canvasWidth / ratio}px`)
         }
 
         const playedPeaksAmount = Math.round(this._range! * (peaksAmount / 100))
         const colors = this._readColors()
 
-        const painted = [playedPeaksAmount, ...Object.values(layout), ...Object.values(colors)]
+        const painted = [playedPeaksAmount, peaksAmount, ratio, ...Object.values(layout), ...Object.values(colors)]
 
         if (this._painted !== null && painted.every((value, index) => { return Object.is(value, this._painted![index]) })) {
             return
@@ -190,21 +229,10 @@ export class Waveform {
 
         this._painted = painted
 
-        // javascript code can pass the widths as strings
-        const peakWidth = Number(layout.peakWidthInPixel)
-        const spaceWidth = Number(layout.spaceWidthInPixel)
-
-        paint(this._canvasElement, this._canvasContext, {
-            channels: channels,
+        paint(canvasElement, this._canvasContext, {
+            channels: { top: fitPeaks(channels.top, peaksAmount), bottom: fitPeaks(channels.bottom, peaksAmount) },
             playedPeaksAmount: playedPeaksAmount,
-            // the canvas width is the width of all the peaks, plus the width of
-            // all the spaces, the amount of spaces is equal to the amount of
-            // peaks minus one
-            canvasWidth: (peaksAmount * peakWidth) + ((peaksAmount - 1) * spaceWidth),
-            canvasHeight: layout.waveHeightInPixel!,
-            peakWidth: peakWidth,
-            spaceWidth: spaceWidth,
-            topPercentage: layout.waveTopPercentage!,
+            geometry: geometry,
             colors: colors,
             opacity: layout.peakOpacityPercentage! / 100,
         })
@@ -237,23 +265,42 @@ export class Waveform {
             return
         }
 
-        const usesPageColors = Object.values(this._waveLayoutOptions).some(dependsOnPage)
+        const layout = this._waveLayoutOptions
+        const canvasElement = this._canvasElement
+        const view = canvasElement.ownerDocument.defaultView!
+        const paintAgain = () => { this._paint() }
 
-        if (usesPageColors && this._stopWatchingTheme === null) {
-            this._stopWatchingTheme = watchTheme(this._canvasElement, () => {
+        const container = layout.fitContainer ? canvasElement.parentElement : null
+
+        this._watch('size', container, (element) => { return watchSize(element, paintAgain) })
+        this._watch('pixel ratio', layout.sharp ? view : null, (window) => { return watchPixelRatio(window, paintAgain) })
+
+        const usesPageColors = Object.values(layout).some(dependsOnPage)
+
+        this._watch('theme', usesPageColors ? canvasElement : null, (element) => {
+            return watchTheme(element, () => {
                 this._colorReader!.reset()
                 this._paint()
             })
-        } else if (!usesPageColors) {
-            this._stopWatchingPage()
-        }
+        })
 
     }
 
-    protected _stopWatchingPage(): void {
+    // subject: what gets watched, null to stop
+    protected _watch<T extends object>(name: string, subject: T | null, start: (subject: T) => () => void): void {
 
-        this._stopWatchingTheme?.()
-        this._stopWatchingTheme = null
+        const watcher = this._watchers.get(name)
+
+        if (watcher?.subject === subject) {
+            return
+        }
+
+        watcher?.stop()
+        this._watchers.delete(name)
+
+        if (subject !== null) {
+            this._watchers.set(name, { subject: subject, stop: start(subject) })
+        }
 
     }
 
@@ -262,7 +309,8 @@ export class Waveform {
         this._isDestroyed = true
 
         this._seeking?.stop()
-        this._stopWatchingPage()
+        this._watchers.forEach((watcher) => { watcher.stop() })
+        this._watchers.clear()
 
     }
 

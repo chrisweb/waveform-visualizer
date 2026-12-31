@@ -20,6 +20,10 @@ export interface IWaveLayoutOptions {
     readonly peakBottomProgressFillStyle?: string | CanvasGradient | CanvasPattern;
     // the opacity of the peaks that did not get played yet
     readonly peakOpacityPercentage?: number;
+    // draws as many peaks as fit into the parent element of the canvas
+    readonly fitContainer?: boolean;
+    // draws in the pixels of the screen
+    readonly sharp?: boolean;
 }
 
 export interface IWaveClickCallback {
@@ -46,4 +50,6 @@ export const DEFAULT_LAYOUT_OPTIONS: IWaveLayoutOptions = {
     peakTopProgressFillStyle: DEFAULT_COLORS.topProgress,
     peakBottomProgressFillStyle: DEFAULT_COLORS.bottomProgress,
     peakOpacityPercentage: 100,
+    fitContainer: false,
+    sharp: false,
 }

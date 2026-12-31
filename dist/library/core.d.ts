@@ -11,7 +11,10 @@ export declare class Waveform {
     protected _range: number | null;
     protected _painted: unknown[] | null;
     protected _colorReader: ColorReader | null;
-    protected _stopWatchingTheme: (() => void) | null;
+    protected _watchers: Map<string, {
+        subject: object;
+        stop: () => void;
+    }>;
     protected _isDestroyed: boolean;
     protected _waveClickCallback: IWaveClickCallback | null;
     protected _seeking: Seeking | null;
@@ -32,6 +35,6 @@ export declare class Waveform {
     protected _paint(): void;
     protected _readColors(): IWaveColors;
     protected _watchPage(): void;
-    protected _stopWatchingPage(): void;
+    protected _watch<T extends object>(name: string, subject: T | null, start: (subject: T) => () => void): void;
     destroy(): void;
 }

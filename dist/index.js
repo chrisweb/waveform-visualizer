@@ -110,33 +110,31 @@ function watchTheme(canvasElement, onChange) {
 }
 
 function paint(canvasElement, context, painting) {
-    const { channels, playedPeaksAmount, canvasWidth, canvasHeight, peakWidth, spaceWidth, topPercentage, colors, opacity } = painting;
+    const { channels, playedPeaksAmount, geometry, colors, opacity } = painting;
+    const { canvasWidth, canvasHeight, line, ratio, getPeak } = geometry;
     // setting the dimensions also erases the canvas and resets its context
     canvasElement.height = canvasHeight;
     canvasElement.width = canvasWidth;
-    // each peak is a line and the line width is the peak width
-    context.lineWidth = peakWidth;
-    // the max height of the top peaks and of the bottom peaks
-    const topMaxHeight = canvasHeight * (topPercentage / 100);
-    const bottomMaxHeight = canvasHeight * ((100 - topPercentage) / 100);
-    context.fillStyle = colors.background;
-    context.fillRect(0, 0, canvasWidth, canvasHeight);
-    const paintLine = (horizontalPosition, height, color) => {
+    // the rectangle is in pixels of the canvas (whole ones are sharp), the
+    // color is in displayed pixels: a gradient or a pattern looks the same on
+    // every screen
+    const paintRectangle = (left, top, width, height, color) => {
         context.beginPath();
-        context.moveTo(horizontalPosition, topMaxHeight);
-        context.lineTo(horizontalPosition, topMaxHeight + height);
-        context.strokeStyle = color;
-        context.stroke();
+        context.rect(left, top, width, height);
+        context.save();
+        context.scale(ratio, ratio);
+        context.fillStyle = color;
+        context.fill();
+        context.restore();
     };
+    paintRectangle(0, 0, canvasWidth, canvasHeight, colors.background);
     channels.top.forEach((topPeakInPercent, index) => {
         const isPlayed = index < playedPeaksAmount;
+        const { left, width } = getPeak(index);
         context.globalAlpha = isPlayed ? 1 : opacity;
-        // the horizontal position of the middle of a peak: a line gets drawn
-        // half of its width to the left and half of its width to the right
-        // of its position
-        const horizontalPosition = (index * (peakWidth + spaceWidth)) + (peakWidth / 2);
-        paintLine(horizontalPosition, -topMaxHeight * (topPeakInPercent / 100), isPlayed ? colors.topProgress : colors.top);
-        paintLine(horizontalPosition, bottomMaxHeight * (channels.bottom[index] / 100), isPlayed ? colors.bottomProgress : colors.bottom);
+        // both start at the line, the top peak goes up
+        paintRectangle(left, line, width, -line * (topPeakInPercent / 100), isPlayed ? colors.topProgress : colors.top);
+        paintRectangle(left, line, width, (canvasHeight - line) * (channels.bottom[index] / 100), isPlayed ? colors.bottomProgress : colors.bottom);
     });
 }
 
@@ -154,6 +152,18 @@ function toChannels(data) {
         return Array.from({ length: peaksAmount }, (_, index) => { return peaks[index] ?? 0; });
     };
     return { top: fill(top), bottom: fill(bottom) };
+}
+// every peak stands for a part of the peaks and is the loudest one of them, if
+// there are not enough peaks then they get repeated
+function fitPeaks(peaks, peaksAmount) {
+    if (peaks.length === peaksAmount) {
+        return peaks;
+    }
+    return Array.from({ length: peaksAmount }, (_, index) => {
+        const start = Math.floor(index * peaks.length / peaksAmount);
+        const end = Math.max(start + 1, Math.ceil((index + 1) * peaks.length / peaksAmount));
+        return Math.max(...peaks.slice(start, end));
+    });
 }
 
 // what the user does with the waveform to change the position of the player
@@ -197,6 +207,147 @@ class Seeking {
     }
 }
 
+// changes the inline styles of an element, and can give the element its own
+// ones back
+class ElementChanges {
+    constructor(element) {
+        this._undos = new Map();
+        this._hadStyleAttribute = false;
+        this._element = element;
+    }
+    setStyle(name, value) {
+        const { style } = this._element;
+        if (this._undos.size === 0) {
+            this._hadStyleAttribute = this._element.hasAttribute('style');
+        }
+        if (!this._undos.has(name)) {
+            const previousValue = style.getPropertyValue(name);
+            const previousPriority = style.getPropertyPriority(name);
+            this._undos.set(name, () => { style.setProperty(name, previousValue, previousPriority); });
+        }
+        style.setProperty(name, value);
+    }
+    undo() {
+        if (this._undos.size === 0) {
+            return;
+        }
+        this._undos.forEach((undo) => { undo(); });
+        this._undos.clear();
+        if (!this._hadStyleAttribute) {
+            this._element.removeAttribute('style');
+        }
+    }
+}
+
+// availableWidth: null if the width of the waveform depends on the amount of
+// peaks, else as many peaks as fit are used
+function getGeometry(layout, dataPeaksAmount, availableWidth, pixelRatio) {
+    // javascript code can pass numbers as strings
+    const peakWidth = Number(layout.peakWidthInPixel);
+    const spaceWidth = Number(layout.spaceWidthInPixel);
+    const height = Number(layout.waveHeightInPixel);
+    const line = height * (layout.waveTopPercentage / 100);
+    const step = peakWidth + spaceWidth;
+    let peaksAmount = dataPeaksAmount;
+    if (availableWidth !== null) {
+        // the last peak needs no space behind it
+        peaksAmount = step > 0 ? Math.floor((availableWidth + spaceWidth) / step) : 0;
+    }
+    // the width of all the peaks, plus the width of all the spaces, the amount
+    // of spaces is equal to the amount of peaks minus one
+    const width = (peaksAmount * peakWidth) + ((peaksAmount - 1) * spaceWidth);
+    if (!layout.sharp) {
+        return {
+            peaksAmount: peaksAmount,
+            canvasWidth: width,
+            canvasHeight: height,
+            line: line,
+            ratio: 1,
+            getPeak: (index) => { return { left: index * step, width: peakWidth }; },
+        };
+    }
+    // an edge between two pixels of the screen is blurred: every peak starts
+    // on a whole pixel and has the same whole width, only the spaces can
+    // differ by one pixel. Without a space every peak ends where the next one
+    // starts
+    const toPixels = (value) => { return Math.round(value * pixelRatio); };
+    const sharpPeakWidth = Math.max(1, Math.floor(peakWidth * pixelRatio));
+    return {
+        peaksAmount: peaksAmount,
+        canvasWidth: toPixels(width),
+        canvasHeight: toPixels(height),
+        line: toPixels(line),
+        ratio: pixelRatio,
+        getPeak: (index) => {
+            const left = toPixels(index * step);
+            return { left, width: spaceWidth > 0 ? sharpPeakWidth : toPixels((index + 1) * step) - left };
+        },
+    };
+}
+// the width inside of an element, 0 if it is not displayed
+function getContentWidth(element) {
+    const style = element.ownerDocument.defaultView.getComputedStyle(element);
+    // not a width in pixels, like auto: the element has no layout
+    if (!style.width.endsWith('px')) {
+        return 0;
+    }
+    const width = parseFloat(style.width);
+    if (style.boxSizing !== 'border-box') {
+        return width;
+    }
+    const borders = parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+    const paddings = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    const scrollbar = Math.max(0, element.offsetWidth - element.clientWidth - borders);
+    return width - borders - paddings - scrollbar;
+}
+// calls back when the element gets another size, returns a function that stops
+// watching
+function watchSize(element, onChange) {
+    const observer = new (element.ownerDocument.defaultView).ResizeObserver(onChange);
+    observer.observe(element);
+    return () => { observer.disconnect(); };
+}
+// calls back when the page moved to a screen with another pixel ratio, or got
+// zoomed, returns a function that stops watching
+function watchPixelRatio(view, onChange) {
+    let ratio;
+    let query;
+    const watch = () => {
+        ratio = view.devicePixelRatio;
+        // it can only tell that the ratio is not this one any more
+        query = view.matchMedia(`(resolution: ${ratio}dppx)`);
+        query.addEventListener('change', check);
+    };
+    const stop = () => { query.removeEventListener('change', check); };
+    const check = () => {
+        if (view.devicePixelRatio !== ratio) {
+            stop();
+            watch();
+            onChange();
+        }
+    };
+    watch();
+    // a zoom also changes the size of the window, some browsers do not report
+    // every step of it to the media query
+    view.addEventListener('resize', check);
+    return () => {
+        stop();
+        view.removeEventListener('resize', check);
+    };
+}
+// the sizes that waveforms gave to canvas elements. They stay when a waveform
+// gets destroyed (its drawing is still there), the next waveform on the same
+// canvas element has to know that they are not from the page
+const displayedSizes = new WeakMap();
+function getDisplayedSize(canvasElement) {
+    let changes = displayedSizes.get(canvasElement);
+    if (changes === undefined) {
+        changes = new ElementChanges(canvasElement);
+        displayedSizes.set(canvasElement, changes);
+    }
+    return changes;
+}
+
 // the colors that get used when a color option is not set
 const DEFAULT_COLORS = {
     background: 'transparent',
@@ -216,6 +367,8 @@ const DEFAULT_LAYOUT_OPTIONS = {
     peakTopProgressFillStyle: DEFAULT_COLORS.topProgress,
     peakBottomProgressFillStyle: DEFAULT_COLORS.bottomProgress,
     peakOpacityPercentage: 100,
+    fitContainer: false,
+    sharp: false,
 };
 
 class Waveform {
@@ -230,7 +383,8 @@ class Waveform {
         // paint in any case
         this._painted = null;
         this._colorReader = null;
-        this._stopWatchingTheme = null;
+        // what gets watched to know when to paint again, by name
+        this._watchers = new Map();
         this._isDestroyed = false;
         this._waveClickCallback = null;
         this._seeking = null;
@@ -326,32 +480,51 @@ class Waveform {
     // paints the latest range, if that changes anything
     _paint() {
         const layout = this._waveLayoutOptions;
+        const canvasElement = this._canvasElement;
         const channels = toChannels(this._waveData);
-        const peaksAmount = channels.top.length;
-        if (peaksAmount === 0) {
+        if (channels.top.length === 0) {
             return;
+        }
+        let availableWidth = null;
+        if (layout.fitContainer) {
+            if (canvasElement.parentElement === null) {
+                console.warn('can not draw, the canvas element has no parent element to fit into');
+                return;
+            }
+            availableWidth = getContentWidth(canvasElement.parentElement);
+        }
+        const pixelRatio = canvasElement.ownerDocument.defaultView.devicePixelRatio;
+        const geometry = getGeometry(layout, channels.top.length, availableWidth, pixelRatio);
+        const { peaksAmount, canvasWidth, canvasHeight, ratio } = geometry;
+        const displayedSize = getDisplayedSize(canvasElement);
+        if (layout.sharp) {
+            displayedSize.setStyle('height', `${canvasHeight / ratio}px`);
+        }
+        else {
+            displayedSize.undo();
+        }
+        if (peaksAmount < 1) {
+            // the container is not displayed (or too narrow). The canvas
+            // already gets its height, the page must not move when the
+            // container shows up
+            canvasElement.height = canvasHeight;
+            this._painted = null;
+            return;
+        }
+        if (layout.sharp) {
+            displayedSize.setStyle('width', `${canvasWidth / ratio}px`);
         }
         const playedPeaksAmount = Math.round(this._range * (peaksAmount / 100));
         const colors = this._readColors();
-        const painted = [playedPeaksAmount, ...Object.values(layout), ...Object.values(colors)];
+        const painted = [playedPeaksAmount, peaksAmount, ratio, ...Object.values(layout), ...Object.values(colors)];
         if (this._painted !== null && painted.every((value, index) => { return Object.is(value, this._painted[index]); })) {
             return;
         }
         this._painted = painted;
-        // javascript code can pass the widths as strings
-        const peakWidth = Number(layout.peakWidthInPixel);
-        const spaceWidth = Number(layout.spaceWidthInPixel);
-        paint(this._canvasElement, this._canvasContext, {
-            channels: channels,
+        paint(canvasElement, this._canvasContext, {
+            channels: { top: fitPeaks(channels.top, peaksAmount), bottom: fitPeaks(channels.bottom, peaksAmount) },
             playedPeaksAmount: playedPeaksAmount,
-            // the canvas width is the width of all the peaks, plus the width of
-            // all the spaces, the amount of spaces is equal to the amount of
-            // peaks minus one
-            canvasWidth: (peaksAmount * peakWidth) + ((peaksAmount - 1) * spaceWidth),
-            canvasHeight: layout.waveHeightInPixel,
-            peakWidth: peakWidth,
-            spaceWidth: spaceWidth,
-            topPercentage: layout.waveTopPercentage,
+            geometry: geometry,
             colors: colors,
             opacity: layout.peakOpacityPercentage / 100,
         });
@@ -375,25 +548,38 @@ class Waveform {
         if (this._isDestroyed) {
             return;
         }
-        const usesPageColors = Object.values(this._waveLayoutOptions).some(dependsOnPage);
-        if (usesPageColors && this._stopWatchingTheme === null) {
-            this._stopWatchingTheme = watchTheme(this._canvasElement, () => {
+        const layout = this._waveLayoutOptions;
+        const canvasElement = this._canvasElement;
+        const view = canvasElement.ownerDocument.defaultView;
+        const paintAgain = () => { this._paint(); };
+        const container = layout.fitContainer ? canvasElement.parentElement : null;
+        this._watch('size', container, (element) => { return watchSize(element, paintAgain); });
+        this._watch('pixel ratio', layout.sharp ? view : null, (window) => { return watchPixelRatio(window, paintAgain); });
+        const usesPageColors = Object.values(layout).some(dependsOnPage);
+        this._watch('theme', usesPageColors ? canvasElement : null, (element) => {
+            return watchTheme(element, () => {
                 this._colorReader.reset();
                 this._paint();
             });
-        }
-        else if (!usesPageColors) {
-            this._stopWatchingPage();
-        }
+        });
     }
-    _stopWatchingPage() {
-        this._stopWatchingTheme?.();
-        this._stopWatchingTheme = null;
+    // subject: what gets watched, null to stop
+    _watch(name, subject, start) {
+        const watcher = this._watchers.get(name);
+        if (watcher?.subject === subject) {
+            return;
+        }
+        watcher?.stop();
+        this._watchers.delete(name);
+        if (subject !== null) {
+            this._watchers.set(name, { subject: subject, stop: start(subject) });
+        }
     }
     destroy() {
         this._isDestroyed = true;
         this._seeking?.stop();
-        this._stopWatchingPage();
+        this._watchers.forEach((watcher) => { watcher.stop(); });
+        this._watchers.clear();
     }
 }
 // the default values, every waveform starts with a copy of them

@@ -27,7 +27,7 @@ const nothing = () => { /* the tests clean up themselves */ }
 
 configMocks({ beforeAll: nothing, beforeEach: nothing, afterEach: nothing, afterAll: nothing, act: (run: () => void) => { run() } })
 
-export const resizeObserver = mockResizeObserver()
+const resizeObserver = mockResizeObserver()
 
 const viewport = mockViewport(describeViewport({}))
 
@@ -57,6 +57,8 @@ export const LAYOUT: IWaveLayoutOptions = {
     peakTopProgressFillStyle: '#0000ff',
     peakBottomProgressFillStyle: '#ffff00',
     peakOpacityPercentage: 100,
+    fitContainer: false,
+    sharp: false,
 }
 
 // pixels, as pixel() returns them: 'red,green,blue,alpha'
@@ -99,6 +101,27 @@ export function getContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D 
     assert.ok(context !== null, 'the canvas has no 2D context')
 
     return context
+
+}
+
+// gives an element another width, like css would do it, and tells the ones
+// that observe its size
+export function resize(element: HTMLElement, width: string): void {
+
+    element.style.width = width
+    resizeObserver.mockElementSize(element, { contentBoxSize: { inlineSize: parseFloat(width) || 0, blockSize: 100 } })
+    resizeObserver.resize(element)
+
+}
+
+// moves the page to a screen with another pixel ratio, or zooms it
+export function setPixelRatio(ratio: number): void {
+
+    Object.defineProperty(dom.window, 'devicePixelRatio', { value: ratio, configurable: true })
+    setViewport({ resolution: `${ratio}dppx` })
+    // the mock mixes up the state of a listener that got added while it calls
+    // the others, telling it the same ratio again corrects that
+    setViewport({ resolution: `${ratio}dppx` })
 
 }
 

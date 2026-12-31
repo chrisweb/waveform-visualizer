@@ -1,4 +1,5 @@
 import type { IWaveChannels } from './peaks.js';
+import type { IWaveGeometry } from './sizing.js';
 export type IFillStyle = string | CanvasGradient | CanvasPattern;
 export interface IWaveColors {
     background: IFillStyle;
@@ -10,11 +11,7 @@ export interface IWaveColors {
 export interface IPainting {
     channels: IWaveChannels;
     playedPeaksAmount: number;
-    canvasWidth: number;
-    canvasHeight: number;
-    peakWidth: number;
-    spaceWidth: number;
-    topPercentage: number;
+    geometry: IWaveGeometry;
     colors: IWaveColors;
     opacity: number;
 }

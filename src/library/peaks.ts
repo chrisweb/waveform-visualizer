@@ -29,3 +29,22 @@ export function toChannels(data: IWaveData): IWaveChannels {
     return { top: fill(top), bottom: fill(bottom) }
 
 }
+
+// every peak stands for a part of the peaks and is the loudest one of them, if
+// there are not enough peaks then they get repeated
+export function fitPeaks(peaks: number[], peaksAmount: number): number[] {
+
+    if (peaks.length === peaksAmount) {
+        return peaks
+    }
+
+    return Array.from({ length: peaksAmount }, (_, index) => {
+
+        const start = Math.floor(index * peaks.length / peaksAmount)
+        const end = Math.max(start + 1, Math.ceil((index + 1) * peaks.length / peaksAmount))
+
+        return Math.max(...peaks.slice(start, end))
+
+    })
+
+}

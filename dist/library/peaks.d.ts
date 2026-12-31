@@ -5,3 +5,4 @@ export interface IWaveChannels {
 }
 export declare function hasChannels(data: IWaveData): data is number[][];
 export declare function toChannels(data: IWaveData): IWaveChannels;
+export declare function fitPeaks(peaks: number[], peaksAmount: number): number[];
