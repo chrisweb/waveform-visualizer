@@ -504,7 +504,7 @@ the version in the package.json has to be the new one, to change it (this also u
 
 `npm version 5.0.0-beta.1 --no-git-tag-version`
 
-for the first stable version after a beta, let the demo page show the stable one: the branch in `.github/workflows/demo.yml` becomes `main` (also in the repository settings, environments, github-pages), and the install command in `examples/demo/index.html` loses its `@beta`  
+the demo page gets published from the `main` branch (`.github/workflows/demo.yml`), it shows the stable version: what is new in a beta gets there with the next stable version  
 
 ### 2. the right branch, up to date and clean
 

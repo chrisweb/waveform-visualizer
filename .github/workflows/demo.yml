@@ -1,11 +1,11 @@
 name: Demo page
 
-# publishes examples/demo on GitHub Pages: from beta until version 5 is stable,
-# then change the branch to main (and in the settings of the repository the
-# branch that is allowed to deploy to the github-pages environment)
+# publishes examples/demo on GitHub Pages, from the branch of the stable version
+# (in the settings of the repository the github-pages environment has to allow
+# this branch to deploy)
 on:
   push:
-    branches: [beta]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
