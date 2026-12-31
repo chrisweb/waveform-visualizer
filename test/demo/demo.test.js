@@ -204,8 +204,9 @@ for (const browserName of browserNames()) {
         test('the page leads to the two projects that go with the library', async () => {
             const { page } = await openDemo(browser)
             const projects = page.getByRole('region', { name: 'Goes well with' })
-            for (const [name, repository] of [['Waveform data generator', 'waveform-data-generator'], ['Web audio API player', 'web-audio-api-player']]) {
+            for (const [name, demo, repository] of [['Waveform data generator', 'Try the generator', 'waveform-data-generator'], ['Web audio API player', 'Try the player', 'web-audio-api-player']]) {
                 assert.equal(await projects.getByRole('link', { name }).getAttribute('href'), `https://github.com/chrisweb/${repository}`)
+                assert.equal(await projects.getByRole('link', { name: demo }).getAttribute('href'), `https://chrisweb.github.io/${repository}/`)
             }
         })
 
