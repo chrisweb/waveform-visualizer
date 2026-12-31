@@ -24,7 +24,9 @@ Note: the package is an ES module, it has no dependencies and its typescript typ
 
 ## examples
 
-Check out the [simple waveform example](/examples/simple-waveform/README.md)
+[Try every option on the demo page](https://chrisweb.github.io/waveform-visualizer/), it also shows you the code for your settings
+
+Check out the [simple waveform example](/examples/simple-waveform/README.md), a waveform with a player
 
 ## documentation
 
@@ -266,40 +268,125 @@ export default WaveformComponent
 ## core options
 
 * canvasElement?: [HTMLCanvasElement] (optional, if not set here you must use the **setCanvasElement** method) the canvas element that will get used to draw the waveform
-* data?: [number[]], (optional, if not set here you must use the **setWaveData** method) an array of numbers (list of peaks values)
+* data?: [IWaveData], (optional, if not set here you must use the **setWaveData** method) an array of numbers (list of peaks values), or for stereo an array with two of those arrays (see [stereo](#stereo))
 * layout?: [IWaveLayoutOptions], (optional, if not set the waveform will use its own default values, can be set later using the **setLayoutOptions** method) a layout options object (for a full list of layout options check out the next [layout options chapter](#layout-options))
 * waveformClickCallback?: [IWaveClickCallback], (optional, if not set here you must use the **setWaveformClickCallback** method) a callback function that will get triggered when the user clicks on the waveform, the first parameter of the callback is a number between 0 and 100, it tells you the horizontal position of the click in percent of the width the canvas is displayed with (borders and padding of the canvas element are part of that width, if you need some put them on a parent element), for example a value of 50 means the user clicked in the middle of the waveform, based on that number you can tell your player to seek to that position of the sound (song), to see a working example check out the client source code of [simple waveform example](/examples/simple-waveform/README.md)
+* dragToSeek?: [boolean] (default: false) lets the user drag the position, see [seeking](#seeking)
+* slider?: [IWaveSliderOptions | null] (default: null) makes the canvas a slider for the keyboard and for screen readers, see [seeking](#seeking)
 
 ## layout options
 
 * waveHeightInPixel: [number] (default: 100) the height of the waveform inside of the canvas element
-* waveBackgroundFillStyle: [string (hex, rgb(a) or css color name) | CanvasGradient | CanvasPattern] (default: 'transparent') the background color of the waveform
+* waveBackgroundFillStyle: [string (any css color) | CanvasGradient | CanvasPattern] (default: 'transparent') the background color of the waveform
 * peakWidthInPixel: [number] (default: 2) the width in pixel of a single peak
 * spaceWidthInPixel: [number] (default: 1) the width in pixel of the space between each peak
 * waveTopPercentage: [number] (default: 50) a percentage value that defines how big the top half is compared to the bottom half, a value of 50 means the top and bottom half are each 50% of the total height, a value of 70 would create a waveform where the top peaks are 70% high and the bottom 30% of the total height, a value of 100 would only draw the top peaks and a value of 0 would only draw the bottom peaks
-* peakTopFillStyle: [string (hex, rgb(a) or css color name) | CanvasGradient | CanvasPattern] (default: '#f222ff') the color used for the top peaks outside of the range (initial peak color, beyond the range)
-* peakBottomFillStyle: [string (hex, rgb(a) or css color name) | CanvasGradient | CanvasPattern] (default: '#ff2975') the color used for the bottom peaks outside of the range (initial peak color, beyond the range)
-* peakTopProgressFillStyle: [string (hex, rgb(a) or css color name) | CanvasGradient | CanvasPattern] (default: '#ffd319') the color used for the top peaks that are inside of the range
-* peakBottomProgressFillStyle: [string (hex, rgb(a) or css color name) | CanvasGradient | CanvasPattern] (default: '#ff901f') the color used for the bottom peaks that are inside of the range
+* peakTopFillStyle: [string (any css color) | CanvasGradient | CanvasPattern] (default: '#f222ff') the color used for the top peaks outside of the range (initial peak color, beyond the range)
+* peakBottomFillStyle: [string (any css color) | CanvasGradient | CanvasPattern] (default: '#ff2975') the color used for the bottom peaks outside of the range (initial peak color, beyond the range)
+* peakTopProgressFillStyle: [string (any css color) | CanvasGradient | CanvasPattern] (default: '#ffd319') the color used for the top peaks that are inside of the range
+* peakBottomProgressFillStyle: [string (any css color) | CanvasGradient | CanvasPattern] (default: '#ff901f') the color used for the bottom peaks that are inside of the range
+* peakOpacityPercentage: [number] (default: 100) the opacity of the peaks outside of the range (the ones that did not get played yet), a value of 50 makes them half transparent
+* fitContainer: [boolean] (default: false) draws as many peaks as fit into the parent element of the canvas, see [size](#size)
+* sharp: [boolean] (default: false) draws in the pixels of the screen, see [size](#size)
 
-Note: every *FillStyle option accepts as value any [CSS color](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value) (so any color string like 'transparent' or 'blue', any hex color like '#000' or an rgb(a) color like 'rgb(255,255,255)' or 'rgba(0,0,0,0.8)'), a [canvas gradient](https://developer.mozilla.org/en-US/docs/Web/API/CanvasGradient), or a [canvas pattern](https://developer.mozilla.org/en-US/docs/Web/API/CanvasPattern), read more: [MDN: canvas fillStyle property](https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/fillStyle)
+Note: every *FillStyle option accepts as value any [CSS color](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value) (so any color string like 'transparent' or 'blue', any hex color like '#000', an rgb(a) color like 'rgb(255,255,255)' or 'rgba(0,0,0,0.8)', and the [colors of your page](#colors-of-the-page)), a [canvas gradient](https://developer.mozilla.org/en-US/docs/Web/API/CanvasGradient), or a [canvas pattern](https://developer.mozilla.org/en-US/docs/Web/API/CanvasPattern), read more: [MDN: canvas fillStyle property](https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/fillStyle)
 
-Note: there is no option for the width of a waveform, the width will be determined by the amount of peaks values are in your data array, the width you set for the peaks and the width for the space between each peak: 
+Note: there is no option for the width of a waveform, the width will be determined by the amount of peaks values are in your data array, the width you set for the peaks and the width for the space between each peak (unless you use [fitContainer](#size)): 
 
 `waveform width = (amount of peaks * peaks width) + ((amount of peaks -1) * peak space width)`
+
+## size
+
+By default the waveform draws all the peaks, so its width depends on your data. With two options it adapts to the page instead:
+
+```js
+waveform.setLayoutOptions({
+    fitContainer: true,
+    sharp: true,
+})
+
+waveform.draw(progress)
+```
+
+* **fitContainer** draws as many peaks as fit into the parent element of the canvas, each one is as high as the loudest of the peaks it stands for. The waveform repaints itself when the parent element gets another width, and when it was hidden and shows up. The parent element needs a width of its own (like a normal `div`), not one that depends on its content. Pass enough peaks for the widest place, a few hundred to a thousand, if there are not enough they get repeated
+* **sharp** draws in the pixels of the screen, without it a waveform is a bit blurred on a high density screen (most phones and many laptops). The displayed size stays the same, the canvas gets it as inline `width` and `height` style. The waveform repaints itself when the page gets zoomed or moves to another screen
+
+## colors of the page
+
+The *FillStyle options can use the colors of your page: `currentColor` (the text color of the canvas), css variables like `var(--accent)`, and css functions like `light-dark()` or `color-mix()`. The waveform repaints itself when the theme changes: when an attribute (like the class) of the `html` or `body` element changes, and when the system switches between light and dark. If your theme is a class on another element, call `draw(progress, true)` after you changed it.
+
+For example a waveform in the text color, paler where it did not get played yet:
+
+```js
+waveform.setLayoutOptions({
+    peakTopFillStyle: 'currentColor',
+    peakBottomFillStyle: 'currentColor',
+    peakTopProgressFillStyle: 'currentColor',
+    peakBottomProgressFillStyle: 'currentColor',
+    peakOpacityPercentage: 50,
+})
+```
+
+Note: a canvas can not read most of these colors (or only in new browsers), that is why the waveform lets css work them out first. A color that the css of a browser does not know either (for example `color-mix()` in Safari before version 16.2), or a css variable that does not exist, is replaced by the default color of that option, with a warning in the console. To be safe in older browsers use `peakOpacityPercentage` instead of `color-mix()`
+
+## seeking
+
+A click on the waveform calls the **waveformClickCallback** with the position in percent. Two options add more ways to seek, they use the same callback:
+
+```js
+const waveform = new Waveform({
+    canvasElement: canvasElement,
+    data: peaks,
+    waveformClickCallback: (positionInPercent) => {
+        player.currentTime = player.duration * positionInPercent / 100
+    },
+    dragToSeek: true,
+    slider: {
+        label: 'Position in the song',
+        valueText: (positionInPercent) => {
+            return Math.round(player.duration * positionInPercent / 100) + ' seconds'
+        },
+    },
+})
+```
+
+* **dragToSeek** lets the user drag the position with the mouse or a finger. The waveform follows the pointer, the callback gets called once, when the pointer is released. Calls of `draw()` during a drag do not disturb it. The escape key goes back to the position of the player. A vertical swipe on the waveform still scrolls the page
+* **slider** makes the canvas a slider that has the focus like a form element: the arrow keys move the position by one step, page up and page down by two steps, home and end go to the start and the end. Screen readers announce it with these options:
+  * label: [string] what the slider is called, in the language of your page
+  * stepInPercent?: [number] (default: 5) how far an arrow key moves the position
+  * valueText?: [(positionInPercent: number) => string] what a screen reader says instead of the percentage
+
+Note: if your page already has a slider for the position (like the one of an `audio` element with controls), leave the **slider** option off and add `aria-hidden="true"` to the canvas, one slider is enough for a screen reader
+
+## stereo
+
+If you pass two lists of peaks, the first one (left channel) is drawn above the line and the second one (right channel) below. That is the format the [waveform data generator](https://github.com/chrisweb/waveform-data-generator) uses for separate channels:
+
+```js
+waveform.setWaveData([
+    [10, 45, 80, 62],
+    [12, 40, 95, 58],
+])
+```
+
+If there are more than two lists only the first two get drawn (with a warning in the console)
 
 ## waveform methods
 
 * setCanvasElement(canvasElement: HTMLCanvasElement): void, to set the canvas element that will be used to draw the waveform
 * getCanvasElement(): HTMLCanvasElement, to get the canvas element
-* setWaveData(data: number[]): void, to set the data array containing the values (numbers) for each peak
-* getWaveData(): number[], to get the data of the peaks
+* setWaveData(data: IWaveData): void, to set the data array containing the values (numbers) for each peak, or [two of them for stereo](#stereo)
+* getWaveData(): IWaveData, to get the data of the peaks the way you set it (in typescript this is number[] | number[][])
 * setLayoutOptions(layout: IWaveLayoutOptions): void, to pass new layout options to the waveform and change all or some of the layout options after the initialization of the waveform
 * getLayoutOptions(): IWaveLayoutOptions, to get the current layout options
 * setWaveformClickCallback(waveformClickCallback: IWaveClickCallback): void, to add the click callback to the waveform (which will get triggered when the user clicks on the canvas of the waveform)
 * getWaveformClickCallback(): IWaveClickCallback | null, to get the current click callback (null if none got set)
+* setDragToSeek(isEnabled: boolean): void, to turn [dragging](#seeking) on or off
+* getDragToSeek(): boolean, to know if dragging is turned on
+* setSlider(slider: IWaveSliderOptions | null): void, to make the canvas a [slider](#seeking), to change its options (for example when the language of the page changes), or to turn it off (null)
+* getSlider(): IWaveSliderOptions | null, to get the current options of the slider
 * draw(range: number, force: boolean): void, if range is not set it will be zero by default, draw will tell the waveform to draw the peaks, range is a percentage value (it must be a number between 0 and 100) the color of the peaks inside of the range percentage can get drawn using a different color to show the current playing progress of the sound (or song), a range that is not a number (the progress is NaN as long as the duration of a song is not known) is drawn like a range of 0, the waveform only performs a redraw if the range or the layout options changed, or if wave data or a canvas element got set since the last call, if force is set to true (default false) then the waveform will perform a redraw in any case
-* destroy(): void, tells the waveform visualizer to shutdown, which removes the click listener
+* destroy(): void, tells the waveform visualizer to shutdown, which removes all its listeners and gives the canvas its own attributes back, the drawing stays (in React and similar frameworks call it when the component gets unmounted)
 
 ## development: build
 
@@ -357,6 +444,10 @@ to run the browser tests in other browsers, set **PLAYWRIGHT_BROWSERS** to a com
 
 `PLAYWRIGHT_BROWSERS=chromium,firefox,webkit npm run test-browser`
 
+the demo page (`examples/demo`) gets tested in the same browsers:  
+
+`npm run test-demo`
+
 the simple waveform example has its own test, it builds the example, starts its server and uses the page like a user would:  
 
 `npm run example-install` (only once)  
@@ -399,6 +490,8 @@ the version in the package.json has to be the new one, to change it (this also u
 
 `npm version 5.0.0-beta.1 --no-git-tag-version`
 
+for the first stable version after a beta, let the demo page show the stable one: the branch in `.github/workflows/demo.yml` becomes `main` (also in the repository settings, environments, github-pages), and the install command in `examples/demo/index.html` loses its `@beta`  
+
 ### 2. the right branch, up to date and clean
 
 ```shell
@@ -432,6 +525,7 @@ npm run lint
 npm test
 git status --short dist
 npm run test-browser
+npm run test-demo
 npm run test-example
 ```
 
@@ -439,7 +533,7 @@ npm run test-example
 
 ### 5. what gets published
 
-list the files of the package without publishing anything, it should be the `dist` folder (5 files), the package.json, the README.md and the LICENSE:  
+list the files of the package without publishing anything, it should only be the `dist` folder, the package.json, the README.md and the LICENSE:  
 
 `npm pack --dry-run`
 
