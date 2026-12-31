@@ -44,6 +44,8 @@ export class Waveform {
     // options of one waveform must not change the others (or the defaults)
     protected _waveLayoutOptions: IWaveLayoutOptions = { ...Waveform.layoutOptions }
     protected _latestRange: number | null = null
+    // the layout options of the latest drawing
+    protected _latestLayoutOptions: IWaveLayoutOptions = {}
     protected _waveClickCallback: IWaveClickCallback | null = null
     protected _boundCanvasElementClick: ((event: MouseEvent) => void) | null = null
 
@@ -105,7 +107,8 @@ export class Waveform {
         // draw even if the range did not change
         this._latestRange = null
 
-        this._waveData = data
+        // no data (for example a song that has no peaks) is the same as empty data
+        this._waveData = data ?? []
 
     }
 
@@ -117,10 +120,8 @@ export class Waveform {
 
     public setLayoutOptions(layout: IWaveLayoutOptions): void {
 
-        // reset the _latestRange, the next draw has to show
-        // the new layout even if the range did not change
-        this._latestRange = null
-
+        // the next draw compares the options with the ones of the latest
+        // drawing, and repaints if at least one of them is different
         Object.assign(this._waveLayoutOptions, layout)
 
     }
@@ -190,7 +191,10 @@ export class Waveform {
         const canvasHorizontalPositionInPixel = this._getMouseHorizontalPosition(event)
         const clickHorizontalPositionInPercent = (canvasHorizontalPositionInPixel / displayedWidthInPixel) * 100
 
-        this._waveClickCallback(clickHorizontalPositionInPercent)
+        // the position can be outside of the canvas: a click triggered by a
+        // script has the position 0 in the page, and the edges of the canvas
+        // can be between two pixels
+        this._waveClickCallback(Math.min(100, Math.max(0, clickHorizontalPositionInPercent)))
 
     }
 
@@ -200,6 +204,16 @@ export class Waveform {
         const position = event.clientX - boundingClientRectangle.left
 
         return position
+
+    }
+
+    protected _didLayoutChange(): boolean {
+
+        const optionNames = Object.keys(this._waveLayoutOptions) as (keyof IWaveLayoutOptions)[]
+
+        return optionNames.some((optionName) => {
+            return this._waveLayoutOptions[optionName] !== this._latestLayoutOptions[optionName]
+        })
 
     }
 
@@ -238,15 +252,18 @@ export class Waveform {
 
         const peaksPercentage = peaksLength / 100
 
-        const peaksRange = Math.round(range * peaksPercentage)
+        // a range that is not a number is a range of 0: the progress of a song
+        // is NaN as long as its duration is not known
+        const peaksRange = Math.round(range * peaksPercentage) || 0
 
-        // if the range did not change since last draw don't redraw
-        // except if force is true
-        if (peaksRange === this._latestRange && !force) {
+        // if the range and the layout did not change since last draw don't
+        // redraw except if force is true
+        if (peaksRange === this._latestRange && !this._didLayoutChange() && !force) {
             return
         }
 
         this._latestRange = peaksRange
+        this._latestLayoutOptions = { ...this._waveLayoutOptions }
 
         const canvasHeight = this._waveLayoutOptions.waveHeightInPixel!
 

@@ -149,3 +149,17 @@ test('click: a canvas element that can not be used does not replace the current 
     assert.deepEqual(positions, [50])
 
 })
+
+test('click: a click outside of the canvas is reported as 0 or 100', () => {
+
+    const { canvas, positions } = createClickableWaveform()
+
+    // a click triggered by a script (canvas.click()) has the position 0 in
+    // the page, and the edges of a canvas can be between two pixels
+    setRenderedRect(canvas, 100, 300)
+    click(canvas, 0)
+    click(canvas, 401)
+
+    assert.deepEqual(positions, [0, 100])
+
+})

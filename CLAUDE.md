@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-- `npm run build`: bundles `src/index.ts` into `dist/` (ESM, source map and `.d.ts` files) with rollup
+- `npm run build`: empties `dist/`, then bundles `src/index.ts` into it (ESM, `.d.ts` files, and a source map that contains the source code) with rollup
 - `npm run watch`: rebuild on change
 - `npm run lint` / `npm run lint-fix`: ESLint over the whole repository (library, tests, examples), warnings fail it
 - `npm run typecheck`: type check of `src/`, `test/unit/` and `rollup.config.ts`, without touching `dist/`
@@ -32,7 +32,7 @@ A dependency update always includes the example packages (`examples/simple-wavef
 
 Three layers, all with `node:test`:
 
-- `test/unit/` (TypeScript, Node): the tests get compiled with `tsconfig.test.json` into `.test-build/` and run with `c8`, which fails below 100% of `src/` (`.c8rc.json`). jsdom provides the canvas element and the events, its 2D context is a real one (`@napi-rs/canvas`), so the tests read painted pixels. `test/unit/helpers.ts` has the helpers: `createWaveform()` (always with the test layout `LAYOUT`), `pixel()`, `peakColumn()`, `setRenderedRect()` (jsdom has no layout, a test sets the position and the displayed size of its canvas), `click()`, `captureWarnings()`.
+- `test/unit/` (TypeScript, Node): the tests get compiled with `tsconfig.test.json` into `.test-build/` (emptied before each compilation) and run with `c8`, which fails below 100% of `src/` (`.c8rc.json`). jsdom provides the canvas element and the events, its 2D context is a real one (`@napi-rs/canvas`), so the tests read painted pixels. `test/unit/helpers.ts` has the helpers: `createWaveform()` (always with the test layout `LAYOUT`), `pixel()`, `peakColumn()`, `setRenderedRect()` (jsdom has no layout, a test sets the position and the displayed size of its canvas), `click()`, `captureWarnings()`.
 - `test/browser/` (JavaScript, Playwright): `dist/index.js` in real browsers. No server: `page.route` serves a blank page and the build on the fake origin `http://waveform.test`. The functions passed to `page.evaluate()` run in the page and use the globals of `test/browser/helpers/page-helpers.js` (`testLayout()`, `makeCanvas()`, `pixel()`, `peakColumn()`, declared for ESLint in `eslint.config.mjs`). Chromium by default, set `PLAYWRIGHT_BROWSERS` (comma separated: `chromium`, `firefox`, `webkit`) for others. Counting listeners uses the DevTools protocol and only runs in Chromium. Any page error or `console.error` fails a test.
 - `test/example/`: starts the built example server on a free port and uses its page like a user (waveform drawn, play, click on the waveform, stop), in Chromium. The song requests to jamendo.com get answered by the test with a generated WAV, no request leaves the machine. It always stops the server, also when a test fails.
 
@@ -57,10 +57,11 @@ Users drive the rendering: there is no animation loop, and setters never repaint
 
 Behaviors in `core.ts` to know about:
 
-- `draw()` converts the range to a number of peaks and returns early if that number did not change since the last draw. `setWaveData()`, `setLayoutOptions()` and `setCanvasElement()` reset this check, `draw(range, true)` skips it.
+- `draw()` converts the range to a number of peaks (`NaN` counts as 0) and returns early if neither that number nor the layout options changed since the last drawing. The layout options get compared with a copy of the ones of the last drawing (`_latestLayoutOptions`), so setting the same values again does not repaint. `setWaveData()` and `setCanvasElement()` reset the check, `draw(range, true)` skips it.
+- `setWaveData()` without data (`null`, `undefined`) is the same as an empty array: `draw()` warns. `setCanvasElement()` without an element throws.
 - `draw()` sets the canvas width and height on every repaint, which also resets the 2D context state. The width is derived from the number of peaks, the peak width and the space width; there is no width option, and the canvas is not adapted to the device pixel ratio.
 - A peak is a vertical line: its position is the middle of the peak (`index * (peak width + space width) + peak width / 2`), the line width is the peak width.
-- The click position is the offset inside `getBoundingClientRect()` divided by its width (the displayed width, not `canvas.width`). Borders and padding on the canvas element are part of that rectangle.
+- The click position is the offset inside `getBoundingClientRect()` divided by its width (the displayed width, not `canvas.width`), limited to 0 to 100. Borders and padding on the canvas element are part of that rectangle.
 - Every instance has its own copy of the static default layout (`Waveform.layoutOptions`).
 - The click listener is kept in `_boundCanvasElementClick`, so it can be removed (by `destroy()` and when the canvas element gets replaced).
 

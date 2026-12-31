@@ -202,3 +202,24 @@ test('options: a waveform without layout options is drawn with the defaults', ()
     assert.equal(pixel(canvas, peakColumn(1), 90), '255,41,117,255')
 
 })
+
+test('options: setting an undefined canvas element is the same error as null', () => {
+
+    const waveform = new Waveform()
+
+    // a react ref that was created without a value
+    assert.throws(() => {
+        waveform.setCanvasElement(undefined as unknown as HTMLCanvasElement)
+    }, { message: 'No element to get context from' })
+
+})
+
+test('options: setting no layout options changes nothing', () => {
+
+    const { waveform } = createWaveform([1, 2, 3])
+
+    waveform.setLayoutOptions(undefined as unknown as typeof LAYOUT)
+
+    assert.deepEqual(waveform.getLayoutOptions(), LAYOUT)
+
+})
