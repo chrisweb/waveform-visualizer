@@ -1,0 +1,9 @@
+Song: Synthwave Vibe
+Artist: Meydän
+Source: https://meydan.bandcamp.com/track/synthwave-vibe
+License: https://creativecommons.org/licenses/by/4.0/
+File: synthwave_vibe_meydan.mp3
+Changes: converted to a smaller file (mp3, 112 kbit/s)
+
+The song is not part of the npm package, and the license of the library (MIT)
+does not apply to it.

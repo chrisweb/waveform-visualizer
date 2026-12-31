@@ -1,19 +1,48 @@
 import { describe, test, before, after, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import path from 'node:path'
+import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
+import sirv from 'sirv'
 import { browserNames, launch, openContextPage, closePages, evaluateInPage } from '../browser/helpers/browser.js'
 
 const DEMO_DIRECTORY = fileURLToPath(new URL('../../.demo-build/', import.meta.url))
-const ORIGIN = 'http://demo.test'
-const CONTENT_TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.map': 'application/json' }
 
-// opens the demo page without a server, requests: the ones to other servers
+// a real server: webkit does not let playwright answer the requests of an audio
+// element, and a browser asks for parts of a song when it seeks in it
+const files = sirv(DEMO_DIRECTORY)
+let songIsMissing = false
+let songRequests = 0
+let origin = ''
+
+const server = createServer((request, response) => {
+    const notFound = () => { response.writeHead(404).end() }
+    const isSong = request.url.endsWith('.mp3')
+    if (isSong) {
+        songRequests++
+    }
+    if (isSong && songIsMissing) {
+        notFound()
+    } else {
+        files(request, response, notFound)
+    }
+})
+
+before(async () => {
+    await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+    origin = `http://127.0.0.1:${server.address().port}`
+})
+
+after(async () => {
+    server.closeAllConnections()
+    await new Promise((resolve) => { server.close(resolve) })
+})
+
+// opens the demo page, requests: the ones to other servers
 async function openDemo(browser, contextOptions = {}) {
     const { page, errors } = await openContextPage(browser, contextOptions)
     const requests = []
     page.on('request', (request) => {
-        if (!request.url().startsWith(ORIGIN) && !request.url().startsWith('data:')) {
+        if (!request.url().startsWith(origin) && !request.url().startsWith('data:')) {
             requests.push(request.url())
         }
     })
@@ -23,12 +52,7 @@ async function openDemo(browser, contextOptions = {}) {
             errors.push(message.text())
         }
     })
-    await page.route(`${ORIGIN}/**`, (route) => {
-        const pathname = new URL(route.request().url()).pathname
-        const file = path.join(DEMO_DIRECTORY, pathname === '/' ? 'index.html' : pathname)
-        return route.fulfill({ path: file, contentType: CONTENT_TYPES[path.extname(file)] })
-    })
-    await page.goto(`${ORIGIN}/`)
+    await page.goto(`${origin}/`)
     return { page, errors, requests }
 }
 
@@ -83,7 +107,11 @@ for (const browserName of browserNames()) {
         })
 
         test('play moves the position, pause stops it', async () => {
-            const { page, errors } = await openDemo(browser)
+            songRequests = 0
+            const { page, errors, requests } = await openDemo(browser)
+            // a visitor who does not play the song does not download it
+            await page.waitForTimeout(500)
+            assert.equal(songRequests, 0)
             const time = () => page.locator('#time').textContent()
             const start = await time()
             await page.getByRole('button', { name: 'Play' }).click()
@@ -92,7 +120,58 @@ for (const browserName of browserNames()) {
             const paused = await time()
             await page.waitForTimeout(1100)
             assert.equal(await time(), paused)
+            assert.deepEqual(requests, [])
             assert.deepEqual(errors, [])
+        })
+
+        test('the song plays at the position of the waveform, also after a seek', async () => {
+            const { page, errors } = await openDemo(browser)
+            const song = () => evaluateInPage(page, () => {
+                const { currentTime, duration, paused } = document.getElementById('song')
+                return { currentTime, duration, paused, time: document.getElementById('time').textContent }
+            })
+            // the position before the first play
+            const slider = page.getByRole('slider', { name: 'Seek' })
+            const box = await slider.boundingBox()
+            await page.mouse.click(box.x + (box.width / 4), box.y + 50)
+            await page.getByRole('button', { name: 'Play' }).click()
+            await page.waitForFunction(() => document.getElementById('song').currentTime > 38.8, null, { timeout: 10000 })
+            const first = await song()
+            assert.ok(first.currentTime < 45, `${first.currentTime}`)
+            assert.equal(first.paused, false)
+            assert.match(first.time, /^0:(38|39|4\d)$/)
+            // the peaks belong to a song of this length
+            assert.ok(Math.abs(first.duration - 153.2) < 0.2, `${first.duration}`)
+            // while it plays
+            await page.mouse.click(box.x + (box.width * 3 / 4), box.y + 50)
+            await page.waitForFunction(() => document.getElementById('song').currentTime > 115.2, null, { timeout: 10000 })
+            assert.match((await song()).time, /^1:5\d$|^2:0\d$/)
+            // until the end, and again from the start
+            await slider.press('End')
+            await page.waitForFunction(() => document.getElementById('time').textContent === '0:00' && !document.getElementById('song').seeking, null, { timeout: 10000 })
+            await page.getByRole('button', { name: 'Play' }).click()
+            await page.waitForFunction(() => /^0:0[1-9]$/.test(document.getElementById('time').textContent), null, { timeout: 10000 })
+            assert.deepEqual(errors, [])
+        })
+
+        test('a song that can not be loaded is explained, and play tries it again', async () => {
+            const { page } = await openDemo(browser)
+            songIsMissing = true
+            await page.getByRole('button', { name: 'Play' }).click()
+            await page.getByText('The song could not be loaded, press Play to try it again.').waitFor({ timeout: 10000 })
+            songIsMissing = false
+            const start = await page.locator('#time').textContent()
+            await page.getByRole('button', { name: 'Play' }).click()
+            await page.waitForFunction((previous) => document.getElementById('time').textContent !== previous, start, { timeout: 10000 })
+            assert.equal(await page.getByText('The song could not be loaded').isVisible(), false)
+        })
+
+        test('the author and the license of the song are on the page', async () => {
+            const { page } = await openDemo(browser)
+            const credit = page.locator('#credit')
+            assert.match(await credit.textContent(), /Synthwave Vibe.*Meydän.*CC BY 4\.0/)
+            assert.equal(await credit.getByRole('link', { name: 'Synthwave Vibe' }).getAttribute('href'), 'https://meydan.bandcamp.com/track/synthwave-vibe')
+            assert.equal(await credit.getByRole('link', { name: 'CC BY 4.0' }).getAttribute('href'), 'https://creativecommons.org/licenses/by/4.0/')
         })
 
         test('the waveform can be dragged and moved with the keys', async () => {
@@ -106,10 +185,10 @@ for (const browserName of browserNames()) {
             // the position of a mouse is a whole pixel
             const reported = await page.locator('#reported').textContent()
             assert.ok(Math.abs(parseFloat(reported) - 50) <= 0.2, reported)
-            assert.match(await page.locator('#time').textContent(), /^1:(39|40)$/)
+            assert.match(await page.locator('#time').textContent(), /^1:16$/)
             await slider.press('Home')
             await slider.press('ArrowRight')
-            assert.equal(await slider.getAttribute('aria-valuetext'), '0:10 of 3:20')
+            assert.equal(await slider.getAttribute('aria-valuetext'), '0:07 of 2:33')
             assert.deepEqual(errors, [])
         })
 

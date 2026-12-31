@@ -1,7 +1,5 @@
 import { Waveform } from './dist/index.js'
-
-const DURATION_IN_SECONDS = 200
-const PEAKS_AMOUNT = 1000
+import { DURATION_IN_SECONDS, left, right } from './song.js'
 
 const find = (id) => document.getElementById(id)
 
@@ -9,39 +7,12 @@ const settings = find('settings')
 const container = find('container')
 const playButton = find('play')
 
-// a song that does not exist: how loud its parts are, and how many peaks there
-// are between two beats
-const PARTS = [
-    { until: 0.08, loudness: 0.3, beat: 24 },
-    { until: 0.3, loudness: 0.6, beat: 12 },
-    { until: 0.48, loudness: 0.95, beat: 6 },
-    { until: 0.56, loudness: 0.35, beat: 24 },
-    { until: 0.72, loudness: 0.65, beat: 12 },
-    { until: 0.93, loudness: 1, beat: 6 },
-    { until: 1, loudness: 0.25, beat: 24 },
-]
+const song = find('song')
 
-// the same numbers on every visit, the seed makes the two channels different
-function createPeaks(seed) {
+const SONG_URL = './synthwave_vibe_meydan.mp3'
 
-    let state = seed
-
-    const random = () => {
-        state = (state * 16807) % 2147483647
-        return state / 2147483647
-    }
-
-    return Array.from({ length: PEAKS_AMOUNT }, (_, index) => {
-        const { loudness, beat } = PARTS.find((part) => index / PEAKS_AMOUNT <= part.until)
-        const distanceToBeat = (index % beat) / beat
-        const pulse = 0.55 + (0.45 * Math.pow(1 - distanceToBeat, 2))
-        return Math.round(100 * loudness * pulse * (0.7 + (0.3 * random())))
-    })
-
-}
-
-const left = createPeaks(7)
-const right = createPeaks(1984)
+// one waveform for both channels
+const mono = left.map((peak, index) => Math.max(peak, right[index]))
 
 const COLORS = {
     variables: {
@@ -106,18 +77,19 @@ function formatTime(seconds) {
 
 }
 
-// the player: a clock instead of a song
+// the player: the position is known before the song is, it only gets loaded when
+// somebody plays it
 
 let seconds = DURATION_IN_SECONDS * 0.37
-let previousTime = null
+let isLoaded = false
+let frameRequest = 0
 
 const waveform = new Waveform({
     canvasElement: find('waveform'),
-    data: left,
+    data: mono,
     waveformClickCallback: (percent) => {
-        seconds = DURATION_IN_SECONDS * percent / 100
         find('reported').textContent = `${percent.toFixed(1)}%`
-        showProgress()
+        seek(DURATION_IN_SECONDS * percent / 100)
     },
 })
 
@@ -128,49 +100,79 @@ function showProgress() {
 
 }
 
-function tick(time) {
+function seek(newSeconds) {
 
-    if (previousTime === null) {
-        return
+    seconds = newSeconds
+
+    if (isLoaded) {
+        song.currentTime = seconds
     }
 
-    seconds = Math.min(DURATION_IN_SECONDS, seconds + (Math.max(0, time - previousTime) / 1000))
-    previousTime = time
     showProgress()
 
-    if (seconds === DURATION_IN_SECONDS) {
-        pause()
-    } else {
-        requestAnimationFrame(tick)
-    }
-
 }
 
-function play() {
+function followSong() {
 
-    if (seconds === DURATION_IN_SECONDS) {
-        seconds = 0
+    // while the song seeks it can still report the previous position
+    if (isLoaded && !song.seeking) {
+        seconds = Math.min(DURATION_IN_SECONDS, song.currentTime)
+        showProgress()
     }
 
-    previousTime = performance.now()
-    playButton.textContent = 'Pause'
-    requestAnimationFrame(tick)
-
-}
-
-function pause() {
-
-    previousTime = null
-    playButton.textContent = 'Play'
+    if (!song.paused) {
+        frameRequest = requestAnimationFrame(followSong)
+    }
 
 }
 
 playButton.addEventListener('click', () => {
-    if (previousTime === null) {
-        play()
-    } else {
-        pause()
+
+    if (!song.paused) {
+        song.pause()
+        return
     }
+
+    if (seconds >= DURATION_IN_SECONDS) {
+        seek(0)
+    }
+
+    // not in the html: safari can load the song without being asked to
+    if (!song.hasAttribute('src') || song.error !== null) {
+        song.src = SONG_URL
+    }
+
+    find('song-error').textContent = ''
+    // the error event tells when it does not work
+    song.play().catch(() => { /* also when it gets paused before it is loaded */ })
+
+})
+
+song.addEventListener('loadedmetadata', () => {
+    isLoaded = true
+    song.currentTime = seconds
+})
+
+song.addEventListener('play', () => {
+    playButton.textContent = 'Pause'
+    cancelAnimationFrame(frameRequest)
+    frameRequest = requestAnimationFrame(followSong)
+})
+
+song.addEventListener('pause', () => {
+    playButton.textContent = 'Play'
+})
+
+// not when it gets played again: safari stops a song that starts while it is
+// still on its way back from the end
+song.addEventListener('ended', () => {
+    seek(0)
+})
+
+song.addEventListener('error', () => {
+    isLoaded = false
+    song.pause()
+    find('song-error').textContent = 'The song could not be loaded, press Play to try it again.'
 })
 
 // the code for the settings, options that have their default value are left out
@@ -225,7 +227,7 @@ function applySettings() {
     container.style.width = `${elements.containerWidth.value}%`
     document.documentElement.style.setProperty('--horizon', `${layout.waveTopPercentage}%`)
 
-    waveform.setWaveData(elements.channels.value === 'stereo' ? [left, right] : left)
+    waveform.setWaveData(elements.channels.value === 'stereo' ? [left, right] : mono)
     waveform.setLayoutOptions(layout)
     waveform.setDragToSeek(elements.dragToSeek.checked)
     waveform.setSlider(elements.slider.checked ? {
