@@ -53,6 +53,9 @@ async function openDemo(browser, contextOptions = {}) {
         }
     })
     await page.goto(`${origin}/`)
+    // the machines of the CI have no audio output, firefox only plays without
+    // one when the sound is off
+    await evaluateInPage(page, () => { document.getElementById('song').muted = true })
     return { page, errors, requests }
 }
 
