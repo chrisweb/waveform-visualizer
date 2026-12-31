@@ -1,17 +1,122 @@
-import type { IWaveClickCallback } from './options.js'
+import { ElementChanges } from './changes.js'
+import type { IWaveClickCallback, IWaveSliderOptions } from './options.js'
 
-// what the user does with the waveform to change the position of the player
+// a press that moves less than this (in css pixels) is a click
+const DRAG_DISTANCE = 3
+
+const DEFAULT_STEP_IN_PERCENT = 5
+
+// what the waveform does for the user input
+export interface ISeekingHost {
+    // null: nobody wants to know, the input does nothing
+    getCallback: () => IWaveClickCallback | null;
+    // the position in percent that is displayed
+    getPosition: () => number;
+    // displays another position
+    showPosition: (positionInPercent: number) => void;
+    // displays the position of the player again
+    showPlayerPosition: () => void;
+}
+
+// what the user does with the waveform to change the position of the player:
+// clicks, drags and keys
 export class Seeking {
 
     protected _canvasElement: HTMLCanvasElement
-    protected _getCallback: () => IWaveClickCallback | null
+    protected _host: ISeekingHost
+    protected _press: { pointerId: number, clientX: number, isDrag: boolean } | null = null
+    protected _ignoresClick = false
+    protected _slider: IWaveSliderOptions | null = null
+    protected _dragChanges: ElementChanges
+    protected _sliderChanges: ElementChanges
 
-    constructor(canvasElement: HTMLCanvasElement, getCallback: () => IWaveClickCallback | null) {
+    constructor(canvasElement: HTMLCanvasElement, host: ISeekingHost) {
 
         this._canvasElement = canvasElement
-        this._getCallback = getCallback
+        this._host = host
+        this._dragChanges = new ElementChanges(canvasElement)
+        this._sliderChanges = new ElementChanges(canvasElement)
 
         this._canvasElement.addEventListener('click', this._onClick)
+
+    }
+
+    public isDragging(): boolean {
+
+        return this._press !== null && this._press.isDrag
+
+    }
+
+    public setDragToSeek(isEnabled: boolean): void {
+
+        const canvasElement = this._canvasElement
+
+        if (isEnabled) {
+
+            canvasElement.addEventListener('pointerdown', this._onPointerDown)
+            canvasElement.addEventListener('pointermove', this._onPointerMove)
+            canvasElement.addEventListener('pointerup', this._onPointerUp)
+            canvasElement.addEventListener('pointercancel', this._onPointerCancel)
+            canvasElement.addEventListener('lostpointercapture', this._onPointerCancel)
+
+            // a horizontal touch drags the position, a vertical one still
+            // scrolls the page
+            this._dragChanges.setStyle('touch-action', 'pan-y')
+            // a drag must not select the text around the canvas
+            this._dragChanges.setStyle('-webkit-user-select', 'none')
+            this._dragChanges.setStyle('user-select', 'none')
+
+        } else {
+
+            canvasElement.removeEventListener('pointerdown', this._onPointerDown)
+            canvasElement.removeEventListener('pointermove', this._onPointerMove)
+            canvasElement.removeEventListener('pointerup', this._onPointerUp)
+            canvasElement.removeEventListener('pointercancel', this._onPointerCancel)
+            canvasElement.removeEventListener('lostpointercapture', this._onPointerCancel)
+
+            this._dragChanges.undo()
+            this._endPress()
+
+        }
+
+    }
+
+    public setSlider(slider: IWaveSliderOptions | null): void {
+
+        this._slider = slider
+
+        if (slider === null) {
+            this._canvasElement.removeEventListener('keydown', this._onKeyDown)
+            this._sliderChanges.undo()
+            return
+        }
+
+        this._canvasElement.addEventListener('keydown', this._onKeyDown)
+
+        this._sliderChanges.setAttribute('role', 'slider')
+        this._sliderChanges.setAttribute('aria-label', slider.label)
+        this._sliderChanges.setAttribute('aria-valuemin', '0')
+        this._sliderChanges.setAttribute('aria-valuemax', '100')
+
+        if (!this._canvasElement.hasAttribute('tabindex')) {
+            this._sliderChanges.setAttribute('tabindex', '0')
+        }
+
+        this.updateSlider()
+
+    }
+
+    // tells screen readers the position that is displayed
+    public updateSlider(): void {
+
+        if (this._slider === null) {
+            return
+        }
+
+        const position = this._host.getPosition()
+
+        this._sliderChanges.setAttribute('aria-valuenow', String(Math.round(position)))
+        this._sliderChanges.setAttribute('aria-valuetext', this._slider.valueText?.(position) ?? null)
 
     }
 
@@ -19,30 +124,187 @@ export class Seeking {
 
         this._canvasElement.removeEventListener('click', this._onClick)
 
+        this.setDragToSeek(false)
+        this.setSlider(null)
+
     }
 
     protected _onClick = (event: MouseEvent): void => {
 
-        const callback = this._getCallback()
+        // the click at the end of a drag, a click of a script or a screen
+        // reader has no detail
+        if (this._ignoresClick && event.detail > 0) {
+            this._ignoresClick = false
+            return
+        }
+
+        const callback = this._host.getCallback()
 
         if (callback === null) {
             return
         }
 
-        const positionInPercent = this._getPositionInPercent(event)
+        const position = this._getPositionOf(event)
 
-        if (positionInPercent === null) {
+        if (position === null) {
             return
         }
 
         event.preventDefault()
 
-        callback(positionInPercent)
+        callback(position)
 
     }
 
-    // null if the canvas is not displayed
-    protected _getPositionInPercent(event: MouseEvent): number | null {
+    protected _onPointerDown = (event: PointerEvent): void => {
+
+        this._ignoresClick = false
+
+        if (event.button !== 0 || !event.isPrimary) {
+            return
+        }
+
+        if (this._host.getCallback() === null || this._getPositionOf(event) === null) {
+            return
+        }
+
+        this._press = { pointerId: event.pointerId, clientX: event.clientX, isDrag: false }
+
+        // the canvas gets the events of the pointer until it is released, also
+        // when it leaves the canvas
+        this._canvasElement.setPointerCapture(event.pointerId)
+        this._canvasElement.ownerDocument.addEventListener('keydown', this._onKeyDownDuringPress, true)
+
+    }
+
+    protected _onPointerMove = (event: PointerEvent): void => {
+
+        if (this._press === null || this._press.pointerId !== event.pointerId) {
+            return
+        }
+
+        if (Math.abs(event.clientX - this._press.clientX) >= DRAG_DISTANCE) {
+            this._press.isDrag = true
+        }
+
+        const position = this._getPositionOf(event)
+
+        if (this._press.isDrag && position !== null) {
+            this._host.showPosition(position)
+        }
+
+    }
+
+    protected _onPointerUp = (event: PointerEvent): void => {
+
+        // the pointer can be released somewhere else than it moved last
+        this._onPointerMove(event)
+
+        if (this._press === null || this._press.pointerId !== event.pointerId) {
+            return
+        }
+
+        const { isDrag } = this._press
+
+        this._endPress()
+
+        if (isDrag) {
+            this._ignoresClick = true
+            this._host.getCallback()?.(this._host.getPosition())
+        }
+
+    }
+
+    // the browser took over the pointer, for example to scroll the page
+    protected _onPointerCancel = (event: PointerEvent): void => {
+
+        if (this._press !== null && this._press.pointerId === event.pointerId) {
+            this._cancelPress()
+        }
+
+    }
+
+    protected _onKeyDownDuringPress = (event: KeyboardEvent): void => {
+
+        if (event.key === 'Escape' && this.isDragging()) {
+            // not for the page, it could close the dialog the waveform is in
+            event.preventDefault()
+            event.stopPropagation()
+            this._ignoresClick = true
+            this._cancelPress()
+        }
+
+    }
+
+    protected _cancelPress(): void {
+
+        this._endPress()
+        this._host.showPlayerPosition()
+
+    }
+
+    protected _endPress(): void {
+
+        this._press = null
+        this._canvasElement.ownerDocument.removeEventListener('keydown', this._onKeyDownDuringPress, true)
+
+    }
+
+    protected _onKeyDown = (event: KeyboardEvent): void => {
+
+        const callback = this._host.getCallback()
+
+        if (callback === null || this.isDragging() || event.altKey || event.ctrlKey || event.metaKey) {
+            return
+        }
+
+        const distance = this._getKeyDistance(event.key)
+
+        if (distance === null) {
+            return
+        }
+
+        // these keys also scroll the page
+        event.preventDefault()
+
+        const previousPosition = this._host.getPosition()
+        const position = Math.min(100, Math.max(0, previousPosition + distance))
+
+        if (position !== previousPosition) {
+            this._host.showPosition(position)
+            callback(position)
+        }
+
+    }
+
+    // how far a key moves the position, null if it is not a key of a slider
+    protected _getKeyDistance(key: string): number | null {
+
+        const step = this._slider?.stepInPercent ?? DEFAULT_STEP_IN_PERCENT
+
+        switch (key) {
+            case 'ArrowRight':
+            case 'ArrowUp':
+                return step
+            case 'ArrowLeft':
+            case 'ArrowDown':
+                return -step
+            case 'PageUp':
+                return step * 2
+            case 'PageDown':
+                return -step * 2
+            case 'Home':
+                return -100
+            case 'End':
+                return 100
+            default:
+                return null
+        }
+
+    }
+
+    // the position of the event in percent, null if the canvas is not displayed
+    protected _getPositionOf(event: MouseEvent): number | null {
 
         // the position of a click is measured in the pixels of the page (css
         // pixels), so it has to be compared with the width the canvas is
@@ -58,8 +320,8 @@ export class Seeking {
         const positionInPercent = ((event.clientX - rectangle.left) / rectangle.width) * 100
 
         // the position can be outside of the canvas: a click triggered by a
-        // script has the position 0 in the page, and the edges of the canvas
-        // can be between two pixels
+        // script has the position 0 in the page, the edges of the canvas can
+        // be between two pixels, and a drag can leave the canvas
         return Math.min(100, Math.max(0, positionInPercent))
 
     }

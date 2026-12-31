@@ -169,12 +169,30 @@ export function setRenderedRect(canvas: HTMLCanvasElement, left: number, width: 
 
 }
 
-// a click on the canvas, clientX is the horizontal position in the page
-export function click(canvas: HTMLCanvasElement, clientX: number): MouseEvent {
+// a click on the canvas, clientX is the horizontal position in the page,
+// detail is 0 for a click triggered by a script and 1 for one of a user
+export function click(canvas: HTMLCanvasElement, clientX: number, detail = 0): MouseEvent {
 
-    const event = new dom.window.MouseEvent('click', { clientX: clientX, bubbles: true, cancelable: true })
+    const event = new dom.window.MouseEvent('click', { clientX: clientX, detail: detail, bubbles: true, cancelable: true })
 
     canvas.dispatchEvent(event)
+
+    return event
+
+}
+
+// a pointer event (pointerdown, pointermove, ...) of the main button of a mouse
+export function pointer(canvas: HTMLCanvasElement, type: string, clientX: number, options: PointerEventInit = {}): void {
+
+    canvas.dispatchEvent(new dom.window.PointerEvent(type, { clientX: clientX, pointerId: 1, isPrimary: true, button: 0, bubbles: true, cancelable: true, ...options }))
+
+}
+
+export function pressKey(element: Element, key: string, options: KeyboardEventInit = {}): KeyboardEvent {
+
+    const event = new dom.window.KeyboardEvent('keydown', { key: key, bubbles: true, cancelable: true, ...options })
+
+    element.dispatchEvent(event)
 
     return event
 

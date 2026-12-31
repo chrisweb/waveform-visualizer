@@ -6,7 +6,7 @@ import { fitPeaks, hasChannels, toChannels } from './peaks.js'
 import { Seeking } from './seeking.js'
 import { getContentWidth, getDisplayedSize, getGeometry, watchPixelRatio, watchSize } from './sizing.js'
 import { DEFAULT_COLORS, DEFAULT_LAYOUT_OPTIONS } from './options.js'
-import type { IWaveClickCallback, IWaveCoreOptions, IWaveData, IWaveLayoutOptions } from './options.js'
+import type { IWaveClickCallback, IWaveCoreOptions, IWaveData, IWaveLayoutOptions, IWaveSliderOptions } from './options.js'
 
 export class Waveform {
 
@@ -21,6 +21,11 @@ export class Waveform {
     protected _waveLayoutOptions: IWaveLayoutOptions = { ...Waveform.layoutOptions }
     // the range of the latest draw(), null before the first one
     protected _range: number | null = null
+    // the position in percent that is displayed: the range, or where the user
+    // moved it to
+    protected _position = 0
+    protected _dragToSeek = false
+    protected _slider: IWaveSliderOptions | null = null
     // everything the latest painting depends on, null if the next draw has to
     // paint in any case
     protected _painted: unknown[] | null = null
@@ -51,6 +56,14 @@ export class Waveform {
                 this.setWaveformClickCallback(waveCoreOptions.waveformClickCallback)
             }
 
+            if (waveCoreOptions.dragToSeek !== undefined) {
+                this.setDragToSeek(waveCoreOptions.dragToSeek)
+            }
+
+            if (waveCoreOptions.slider !== undefined) {
+                this.setSlider(waveCoreOptions.slider)
+            }
+
         }
 
     }
@@ -75,7 +88,14 @@ export class Waveform {
         // nothing got painted on the new canvas yet
         this._painted = null
 
-        this._seeking = new Seeking(canvasElement, () => { return this._waveClickCallback })
+        this._seeking = new Seeking(canvasElement, {
+            getCallback: () => { return this._waveClickCallback },
+            getPosition: () => { return this._position },
+            showPosition: (positionInPercent) => { this._showPosition(positionInPercent) },
+            showPlayerPosition: () => { this._showPosition(this._range ?? 0) },
+        })
+        this._seeking.setDragToSeek(this._dragToSeek)
+        this._seeking.setSlider(this._slider)
 
     }
 
@@ -133,6 +153,32 @@ export class Waveform {
 
     }
 
+    public setDragToSeek(isEnabled: boolean): void {
+
+        this._dragToSeek = isEnabled
+        this._seeking?.setDragToSeek(isEnabled)
+
+    }
+
+    public getDragToSeek(): boolean {
+
+        return this._dragToSeek
+
+    }
+
+    public setSlider(slider: IWaveSliderOptions | null): void {
+
+        this._slider = slider
+        this._seeking?.setSlider(slider)
+
+    }
+
+    public getSlider(): IWaveSliderOptions | null {
+
+        return this._slider
+
+    }
+
     /**
      * 
      * @param range 
@@ -166,11 +212,27 @@ export class Waveform {
         }
 
         this._watchPage()
-        this._paint()
+
+        // the user decides during a drag, the player gets its turn afterwards
+        if (!this._seeking?.isDragging()) {
+            this._showPosition(this._range)
+        }
 
     }
 
-    // paints the latest range, if that changes anything
+    protected _showPosition(positionInPercent: number): void {
+
+        this._position = positionInPercent
+        this._seeking?.updateSlider()
+
+        // the host decides about the first painting
+        if (this._range !== null) {
+            this._paint()
+        }
+
+    }
+
+    // paints the current position, if that changes anything
     protected _paint(): void {
 
         const layout = this._waveLayoutOptions
@@ -197,28 +259,18 @@ export class Waveform {
         const pixelRatio = canvasElement.ownerDocument.defaultView!.devicePixelRatio
         const geometry = getGeometry(layout, channels.top.length, availableWidth, pixelRatio)
         const { peaksAmount, canvasWidth, canvasHeight, ratio } = geometry
-        const displayedSize = getDisplayedSize(canvasElement)
-
-        if (layout.sharp) {
-            displayedSize.setStyle('height', `${canvasHeight / ratio}px`)
-        } else {
-            displayedSize.undo()
-        }
 
         if (peaksAmount < 1) {
             // the container is not displayed (or too narrow). The canvas
             // already gets its height, the page must not move when the
             // container shows up
             canvasElement.height = canvasHeight
+            this._setDisplayedSize({ height: canvasHeight / ratio })
             this._painted = null
             return
         }
 
-        if (layout.sharp) {
-            displayedSize.setStyle('width', `${canvasWidth / ratio}px`)
-        }
-
-        const playedPeaksAmount = Math.round(this._range! * (peaksAmount / 100))
+        const playedPeaksAmount = Math.round(this._position * (peaksAmount / 100))
         const colors = this._readColors()
 
         const painted = [playedPeaksAmount, peaksAmount, ratio, ...Object.values(layout), ...Object.values(colors)]
@@ -228,6 +280,7 @@ export class Waveform {
         }
 
         this._painted = painted
+        this._setDisplayedSize({ height: canvasHeight / ratio, width: canvasWidth / ratio })
 
         paint(canvasElement, this._canvasContext, {
             channels: { top: fitPeaks(channels.top, peaksAmount), bottom: fitPeaks(channels.bottom, peaksAmount) },
@@ -235,6 +288,22 @@ export class Waveform {
             geometry: geometry,
             colors: colors,
             opacity: layout.peakOpacityPercentage! / 100,
+        })
+
+    }
+
+    // the canvas has more pixels than it is displayed with when it is sharp
+    protected _setDisplayedSize(size: Record<string, number>): void {
+
+        const displayedSize = getDisplayedSize(this._canvasElement)
+
+        if (!this._waveLayoutOptions.sharp) {
+            displayedSize.undo()
+            return
+        }
+
+        Object.entries(size).forEach(([name, pixels]) => {
+            displayedSize.setStyle(name, `${pixels}px`)
         })
 
     }
@@ -309,6 +378,7 @@ export class Waveform {
         this._isDestroyed = true
 
         this._seeking?.stop()
+        this._seeking = null
         this._watchers.forEach((watcher) => { watcher.stop() })
         this._watchers.clear()
 

@@ -6,6 +6,20 @@ export interface IWaveCoreOptions {
     data?: IWaveData;
     layout?: IWaveLayoutOptions;
     waveformClickCallback?: IWaveClickCallback;
+    // the user can drag the position of the player
+    dragToSeek?: boolean;
+    // makes the canvas a slider for the keyboard and for screen readers
+    slider?: IWaveSliderOptions | null;
+}
+
+export interface IWaveSliderOptions {
+    // what a screen reader calls the slider, in the language of the page
+    readonly label: string;
+    // how far an arrow key moves the position (default: 5)
+    readonly stepInPercent?: number;
+    // what a screen reader says instead of the percentage, for example
+    // '1:23 of 3:45'
+    readonly valueText?: (positionInPercent: number) => string;
 }
 
 export interface IWaveLayoutOptions {

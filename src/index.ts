@@ -1,2 +1,2 @@
 export { Waveform } from './library/core.js'
-export type { IWaveCoreOptions, IWaveLayoutOptions, IWaveClickCallback, IWaveData } from './library/options.js'
+export type { IWaveCoreOptions, IWaveLayoutOptions, IWaveClickCallback, IWaveSliderOptions, IWaveData } from './library/options.js'

@@ -4,6 +4,13 @@ export interface IWaveCoreOptions {
     data?: IWaveData;
     layout?: IWaveLayoutOptions;
     waveformClickCallback?: IWaveClickCallback;
+    dragToSeek?: boolean;
+    slider?: IWaveSliderOptions | null;
+}
+export interface IWaveSliderOptions {
+    readonly label: string;
+    readonly stepInPercent?: number;
+    readonly valueText?: (positionInPercent: number) => string;
 }
 export interface IWaveLayoutOptions {
     readonly waveHeightInPixel?: number;
