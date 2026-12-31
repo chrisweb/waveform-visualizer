@@ -85,6 +85,12 @@ function setRange(page, name, value) {
 
 for (const browserName of browserNames()) {
 
+    // it plays on linux, and on a windows computer with an audio output
+    const playing = {
+        skip: browserName === 'webkit' && process.platform === 'win32' && process.env.CI !== undefined
+            && 'webkit for windows does not play without an audio output, the machines of the CI have none',
+    }
+
     describe(`demo page, ${browserName}`, () => {
 
         let browser
@@ -109,7 +115,7 @@ for (const browserName of browserNames()) {
             }
         })
 
-        test('play moves the position, pause stops it', async () => {
+        test('play moves the position, pause stops it', playing, async () => {
             songRequests = 0
             const { page, errors, requests } = await openDemo(browser)
             // a visitor who does not play the song does not download it
@@ -127,7 +133,7 @@ for (const browserName of browserNames()) {
             assert.deepEqual(errors, [])
         })
 
-        test('the song plays at the position of the waveform, also after a seek', async () => {
+        test('the song plays at the position of the waveform, also after a seek', playing, async () => {
             const { page, errors } = await openDemo(browser)
             const song = () => evaluateInPage(page, () => {
                 const { currentTime, duration, paused } = document.getElementById('song')
@@ -157,7 +163,7 @@ for (const browserName of browserNames()) {
             assert.deepEqual(errors, [])
         })
 
-        test('a song that can not be loaded is explained, and play tries it again', async () => {
+        test('a song that can not be loaded is explained, and play tries it again', playing, async () => {
             const { page } = await openDemo(browser)
             songIsMissing = true
             await page.getByRole('button', { name: 'Play' }).click()
