@@ -118,7 +118,8 @@ canvas:focus-visible {
 /* the ground */
 
 .player,
-.workbench {
+.workbench,
+.projects {
     padding-inline: clamp(1rem, 4vw, 3.5rem);
 }
 
@@ -294,6 +295,29 @@ pre {
 
 code {
     font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+}
+
+.projects {
+    padding-block: 1rem 3.5rem;
+}
+
+.projects h2 {
+    margin: 0 0 1rem;
+}
+
+.projects ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: 1.5rem clamp(1.5rem, 3vw, 3rem);
+    max-width: 60rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.projects p {
+    margin: 0.25rem 0 0;
+    color: var(--quiet);
 }
 
 @media (min-width: 62rem) {

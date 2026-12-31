@@ -30,6 +30,13 @@ The song on the demo page is [Synthwave Vibe](https://meydan.bandcamp.com/track/
 
 Check out the [simple waveform example](/examples/simple-waveform/README.md), a waveform with a player
 
+## related projects
+
+two other projects of mine that go well with this one:
+
+* [waveform-data-generator](https://github.com/chrisweb/waveform-data-generator) turns an audio file into the list of peaks this library draws (nodejs, library and command line tool)
+* [web-audio-api-player](https://github.com/chrisweb/web-audio-api-player) plays songs in the browser, tells the waveform how far they are, and goes to the position somebody clicks on
+
 ## documentation
 
 ### vanilla javascript example
