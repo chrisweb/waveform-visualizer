@@ -1,6 +1,6 @@
 {
   "name": "waveform-visualizer",
-  "version": "5.0.0-beta.1",
+  "version": "5.0.0-beta.2",
   "description": "(audio) waveform visualizer",
   "keywords": [
     "canvas",
@@ -41,7 +41,9 @@
     "test-browser": "node --test --test-timeout=60000 \"test/browser/*.test.js\"",
     "example-install": "npm ci --prefix examples/simple-waveform/client && npm ci --prefix examples/simple-waveform/server",
     "example-build": "npm run build --prefix examples/simple-waveform/client && npm run build --prefix examples/simple-waveform/server",
-    "test-example": "npm run build && npm run example-build && node --test --test-timeout=60000 \"test/example/*.test.js\""
+    "test-example": "npm run build && npm run example-build && node --test --test-timeout=60000 \"test/example/*.test.js\"",
+    "demo-build": "node -e \"const fs = require('node:fs'); fs.rmSync('.demo-build', { recursive: true, force: true }); fs.cpSync('examples/demo', '.demo-build', { recursive: true }); fs.cpSync('dist', '.demo-build/dist', { recursive: true })\"",
+    "test-demo": "npm run demo-build && node --test --test-timeout=60000 \"test/demo/*.test.js\""
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -54,6 +56,7 @@
     "eslint": "10.17.0",
     "globals": "17.15.0",
     "jsdom": "31.3.0",
+    "jsdom-testing-mocks": "1.17.0",
     "playwright": "1.66.1",
     "rollup": "4.71.1",
     "tslib": "2.9.1",

@@ -179,6 +179,9 @@ test('options: the layout options of a waveform do not change the defaults', () 
         peakBottomFillStyle: '#ff2975',
         peakTopProgressFillStyle: '#ffd319',
         peakBottomProgressFillStyle: '#ff901f',
+        peakOpacityPercentage: 100,
+        fitContainer: false,
+        sharp: false,
     })
 
 })

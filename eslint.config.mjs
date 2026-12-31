@@ -13,6 +13,7 @@ export default defineConfig([
             '**/build',
             'coverage/',
             '.test-build/',
+            '.demo-build/',
             // local, git-ignored folders: plans and the agent workspace
             'plans/',
             '.superpowers/',
@@ -58,7 +59,7 @@ export default defineConfig([
         // page.evaluate() run in the browser page, where
         // test/browser/helpers/page-helpers.js defined these globals
         name: 'project/browser-tests',
-        files: ['test/browser/**', 'test/example/**'],
+        files: ['test/browser/**', 'test/example/**', 'test/demo/**'],
         languageOptions: {
             globals: {
                 ...globals.node,

@@ -72,8 +72,9 @@ export async function closePages() {
 }
 
 // opens a page and collects its errors: page errors and console.error calls
-export async function openContextPage(browser) {
-    const context = await browser.newContext()
+// contextOptions: for example the pixel ratio (deviceScaleFactor)
+export async function openContextPage(browser, contextOptions = {}) {
+    const context = await browser.newContext(contextOptions)
     openContexts.push(context)
     const page = await context.newPage()
     const errors = []
@@ -88,8 +89,8 @@ export async function openContextPage(browser) {
 
 // opens an empty page that can import the build of the library from
 // '/waveform.js', without a server: the requests get answered from here
-export async function openPage(browser) {
-    const { page, context, errors } = await openContextPage(browser)
+export async function openPage(browser, contextOptions = {}) {
+    const { page, context, errors } = await openContextPage(browser, contextOptions)
     await page.addInitScript(installPageHelpers)
     await page.route(`${ORIGIN}/**`, (route) => {
         const url = new URL(route.request().url())
@@ -100,16 +101,21 @@ export async function openPage(browser) {
     })
     await page.goto(`${ORIGIN}/`)
 
-    // the number of click listeners on an element (Chromium only, it uses the DevTools protocol)
-    const countClickListeners = async (selector) => {
+    // the types of the listeners on an element, or on the document or the window (Chromium only, it uses the DevTools protocol)
+    const getListenerTypes = async (expression) => {
         const cdp = await context.newCDPSession(page)
-        const { result } = await cdp.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(selector)})` })
+        const { result } = await cdp.send('Runtime.evaluate', { expression })
         const { listeners } = await cdp.send('DOMDebugger.getEventListeners', { objectId: result.objectId })
         await cdp.detach()
-        return listeners.filter((listener) => listener.type === 'click').length
+        return listeners.map((listener) => listener.type).sort()
     }
 
-    return { page, context, errors, countClickListeners }
+    const countClickListeners = async (selector) => {
+        const types = await getListenerTypes(`document.querySelector(${JSON.stringify(selector)})`)
+        return types.filter((type) => type === 'click').length
+    }
+
+    return { page, context, errors, countClickListeners, getListenerTypes }
 }
 
 // a real mouse click on an element, at a horizontal position given as a

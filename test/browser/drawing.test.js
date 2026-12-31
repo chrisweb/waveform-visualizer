@@ -114,6 +114,18 @@ for (const browserName of browserNames()) {
             assert.deepEqual(errors, [])
         })
 
+        test('two lists of peaks are painted as the left channel on top and the right channel below', async () => {
+            const { page, errors } = await openPage(browser)
+            const result = await evaluateInPage(page, async () => {
+                const { Waveform } = await import('/waveform.js')
+                const canvas = makeCanvas()
+                new Waveform({ canvasElement: canvas, data: [[100, 0], [0, 100]], layout: testLayout() }).draw()
+                return [0, 1].map((index) => [pixel(canvas, peakColumn(index), 10), pixel(canvas, peakColumn(index), 90)])
+            })
+            assert.deepEqual(result, [[RED, CLEAR], [CLEAR, GREEN]])
+            assert.deepEqual(errors, [])
+        })
+
         test('drawing the same range again does not repaint, force does', async () => {
             const { page, errors } = await openPage(browser)
             const result = await evaluateInPage(page, async () => {
