@@ -1,5 +1,5 @@
 [![waveform-visualizer npm version](https://img.shields.io/npm/v/waveform-visualizer.svg?style=flat)](https://www.npmjs.com/package/waveform-visualizer)
-[![waveform-visualizer minified size](https://img.shields.io/bundlephobia/min/waveform-visualizer?style=flat)](https://www.npmjs.com/package/waveform-visualizer)
+[![waveform-visualizer minified and gzipped size](https://img.shields.io/bundlejs/size/waveform-visualizer?style=flat)](https://bundlejs.com/?q=waveform-visualizer)
 [![waveform-visualizer license](https://img.shields.io/github/license/chrisweb/waveform-visualizer)](https://github.com/chrisweb/waveform-visualizer/blob/main/LICENSE)
 
 # waveform-visualizer
