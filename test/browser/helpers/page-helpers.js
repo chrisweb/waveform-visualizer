@@ -16,6 +16,7 @@ export function installPageHelpers() {
             peakBottomFillStyle: '#00ff00',
             peakTopProgressFillStyle: '#0000ff',
             peakBottomProgressFillStyle: '#ffff00',
+            peakOpacityPercentage: 100,
             ...layout,
         }
     }

@@ -1,4 +1,6 @@
 import { Canvas } from './canvas.js'
+import { ColorReader, dependsOnPage, watchTheme } from './colors.js'
+import type { IWaveColors } from './painting.js'
 import { paint } from './painting.js'
 import { hasChannels, toChannels } from './peaks.js'
 import { Seeking } from './seeking.js'
@@ -16,9 +18,14 @@ export class Waveform {
     // every waveform has its own copy of the default layout options, the
     // options of one waveform must not change the others (or the defaults)
     protected _waveLayoutOptions: IWaveLayoutOptions = { ...Waveform.layoutOptions }
-    protected _latestRange: number | null = null
-    // the layout options of the latest drawing
-    protected _latestLayoutOptions: IWaveLayoutOptions = {}
+    // the range of the latest draw(), null before the first one
+    protected _range: number | null = null
+    // everything the latest painting depends on, null if the next draw has to
+    // paint in any case
+    protected _painted: unknown[] | null = null
+    protected _colorReader: ColorReader | null = null
+    protected _stopWatchingTheme: (() => void) | null = null
+    protected _isDestroyed = false
     protected _waveClickCallback: IWaveClickCallback | null = null
     protected _seeking: Seeking | null = null
 
@@ -55,14 +62,16 @@ export class Waveform {
         const canvasContext = canvas.getContext(canvasElement)
 
         // the listeners of the canvas element that gets replaced
-        this._seeking?.stop()
+        this.destroy()
 
         this._canvasElement = canvasElement
         this._canvasContext = canvasContext
 
-        // reset the _latestRange, the next draw has to paint
-        // the new canvas even if the range did not change
-        this._latestRange = null
+        this._colorReader = new ColorReader(canvasElement)
+        this._isDestroyed = false
+
+        // nothing got painted on the new canvas yet
+        this._painted = null
 
         this._seeking = new Seeking(canvasElement, () => { return this._waveClickCallback })
 
@@ -76,9 +85,8 @@ export class Waveform {
 
     public setWaveData(data: IWaveData): void {
 
-        // reset the _latestRange to allow a new
-        // draw even if the range did not change
-        this._latestRange = null
+        // the next draw paints even if the range did not change
+        this._painted = null
 
         // no data (for example a song that has no peaks) is the same as empty data
         this._waveData = data ?? []
@@ -98,8 +106,10 @@ export class Waveform {
     public setLayoutOptions(layout: IWaveLayoutOptions): void {
 
         // the next draw compares the options with the ones of the latest
-        // drawing, and repaints if at least one of them is different
+        // painting, and repaints if at least one of them is different
         Object.assign(this._waveLayoutOptions, layout)
+
+        this._colorReader?.reset()
 
     }
 
@@ -121,16 +131,6 @@ export class Waveform {
 
     }
 
-    protected _didLayoutChange(): boolean {
-
-        const optionNames = Object.keys(this._waveLayoutOptions) as (keyof IWaveLayoutOptions)[]
-
-        return optionNames.some((optionName) => {
-            return this._waveLayoutOptions[optionName] !== this._latestLayoutOptions[optionName]
-        })
-
-    }
-
     /**
      * 
      * @param range 
@@ -143,10 +143,7 @@ export class Waveform {
             return
         }
 
-        const channels = toChannels(this._waveData)
-        const peaksLength = channels.top.length
-
-        if (peaksLength === 0) {
+        if (toChannels(this._waveData).top.length === 0) {
             // nothing to draw
             console.warn('can not draw, peaks array (waveData) is empty')
             return
@@ -157,22 +154,41 @@ export class Waveform {
             return
         }
 
-        const peaksPercentage = peaksLength / 100
-
         // a range that is not a number is a range of 0: the progress of a song
         // is NaN as long as its duration is not known
-        const peaksRange = Math.round(range * peaksPercentage) || 0
+        this._range = range || 0
 
-        // if the range and the layout did not change since last draw don't
-        // redraw except if force is true
-        if (peaksRange === this._latestRange && !this._didLayoutChange() && !force) {
+        if (force) {
+            this._painted = null
+            this._colorReader!.reset()
+        }
+
+        this._watchPage()
+        this._paint()
+
+    }
+
+    // paints the latest range, if that changes anything
+    protected _paint(): void {
+
+        const layout = this._waveLayoutOptions
+        const channels = toChannels(this._waveData)
+        const peaksAmount = channels.top.length
+
+        if (peaksAmount === 0) {
             return
         }
 
-        this._latestRange = peaksRange
-        this._latestLayoutOptions = { ...this._waveLayoutOptions }
+        const playedPeaksAmount = Math.round(this._range! * (peaksAmount / 100))
+        const colors = this._readColors()
 
-        const layout = this._waveLayoutOptions
+        const painted = [playedPeaksAmount, ...Object.values(layout), ...Object.values(colors)]
+
+        if (this._painted !== null && painted.every((value, index) => { return Object.is(value, this._painted![index]) })) {
+            return
+        }
+
+        this._painted = painted
 
         // javascript code can pass the widths as strings
         const peakWidth = Number(layout.peakWidthInPixel)
@@ -180,29 +196,74 @@ export class Waveform {
 
         paint(this._canvasElement, this._canvasContext, {
             channels: channels,
-            playedPeaksAmount: peaksRange,
+            playedPeaksAmount: playedPeaksAmount,
             // the canvas width is the width of all the peaks, plus the width of
             // all the spaces, the amount of spaces is equal to the amount of
             // peaks minus one
-            canvasWidth: (peaksLength * peakWidth) + ((peaksLength - 1) * spaceWidth),
+            canvasWidth: (peaksAmount * peakWidth) + ((peaksAmount - 1) * spaceWidth),
             canvasHeight: layout.waveHeightInPixel!,
             peakWidth: peakWidth,
             spaceWidth: spaceWidth,
             topPercentage: layout.waveTopPercentage!,
-            colors: {
-                background: layout.waveBackgroundFillStyle || DEFAULT_COLORS.background,
-                top: layout.peakTopFillStyle || DEFAULT_COLORS.top,
-                bottom: layout.peakBottomFillStyle || DEFAULT_COLORS.bottom,
-                topProgress: layout.peakTopProgressFillStyle || DEFAULT_COLORS.topProgress,
-                bottomProgress: layout.peakBottomProgressFillStyle || DEFAULT_COLORS.bottomProgress,
-            },
+            colors: colors,
+            opacity: layout.peakOpacityPercentage! / 100,
         })
+
+    }
+
+    protected _readColors(): IWaveColors {
+
+        const layout = this._waveLayoutOptions
+        const colorReader = this._colorReader!
+
+        const read = (color: IWaveLayoutOptions['peakTopFillStyle'], defaultColor: string) => {
+            return colorReader.read(color || defaultColor, defaultColor)
+        }
+
+        return {
+            background: read(layout.waveBackgroundFillStyle, DEFAULT_COLORS.background),
+            top: read(layout.peakTopFillStyle, DEFAULT_COLORS.top),
+            bottom: read(layout.peakBottomFillStyle, DEFAULT_COLORS.bottom),
+            topProgress: read(layout.peakTopProgressFillStyle, DEFAULT_COLORS.topProgress),
+            bottomProgress: read(layout.peakBottomProgressFillStyle, DEFAULT_COLORS.bottomProgress),
+        }
+
+    }
+
+    // starts (or stops) to watch what the waveform depends on
+    protected _watchPage(): void {
+
+        if (this._isDestroyed) {
+            return
+        }
+
+        const usesPageColors = Object.values(this._waveLayoutOptions).some(dependsOnPage)
+
+        if (usesPageColors && this._stopWatchingTheme === null) {
+            this._stopWatchingTheme = watchTheme(this._canvasElement, () => {
+                this._colorReader!.reset()
+                this._paint()
+            })
+        } else if (!usesPageColors) {
+            this._stopWatchingPage()
+        }
+
+    }
+
+    protected _stopWatchingPage(): void {
+
+        this._stopWatchingTheme?.()
+        this._stopWatchingTheme = null
 
     }
 
     public destroy(): void {
 
+        this._isDestroyed = true
+
         this._seeking?.stop()
+        this._stopWatchingPage()
 
     }
+
 }

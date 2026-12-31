@@ -15,6 +15,7 @@ export interface IWaveLayoutOptions {
     readonly peakBottomFillStyle?: string | CanvasGradient | CanvasPattern;
     readonly peakTopProgressFillStyle?: string | CanvasGradient | CanvasPattern;
     readonly peakBottomProgressFillStyle?: string | CanvasGradient | CanvasPattern;
+    readonly peakOpacityPercentage?: number;
 }
 export interface IWaveClickCallback {
     (clickHorizontalPositionInPercent: number): void;

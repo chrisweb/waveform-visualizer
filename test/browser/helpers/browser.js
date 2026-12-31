@@ -72,8 +72,9 @@ export async function closePages() {
 }
 
 // opens a page and collects its errors: page errors and console.error calls
-export async function openContextPage(browser) {
-    const context = await browser.newContext()
+// contextOptions: for example the pixel ratio (deviceScaleFactor)
+export async function openContextPage(browser, contextOptions = {}) {
+    const context = await browser.newContext(contextOptions)
     openContexts.push(context)
     const page = await context.newPage()
     const errors = []
@@ -88,8 +89,8 @@ export async function openContextPage(browser) {
 
 // opens an empty page that can import the build of the library from
 // '/waveform.js', without a server: the requests get answered from here
-export async function openPage(browser) {
-    const { page, context, errors } = await openContextPage(browser)
+export async function openPage(browser, contextOptions = {}) {
+    const { page, context, errors } = await openContextPage(browser, contextOptions)
     await page.addInitScript(installPageHelpers)
     await page.route(`${ORIGIN}/**`, (route) => {
         const url = new URL(route.request().url())

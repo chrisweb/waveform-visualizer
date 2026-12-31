@@ -16,5 +16,6 @@ export interface IPainting {
     spaceWidth: number;
     topPercentage: number;
     colors: IWaveColors;
+    opacity: number;
 }
 export declare function paint(canvasElement: HTMLCanvasElement, context: CanvasRenderingContext2D, painting: IPainting): void;

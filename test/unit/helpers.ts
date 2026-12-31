@@ -28,7 +28,22 @@ const nothing = () => { /* the tests clean up themselves */ }
 configMocks({ beforeAll: nothing, beforeEach: nothing, afterEach: nothing, afterAll: nothing, act: (run: () => void) => { run() } })
 
 export const resizeObserver = mockResizeObserver()
-export const viewport = mockViewport({ width: '1200px', height: '800px', prefersColorScheme: 'light', resolution: '1dppx' })
+
+const viewport = mockViewport(describeViewport({}))
+
+function describeViewport(description: Record<string, string>) {
+
+    return { 'width': '1200px', 'height': '800px', 'prefers-color-scheme': 'light', 'resolution': '1dppx', ...description }
+
+}
+
+// changes what the media queries match, everything that is not passed goes
+// back to its default value
+export function setViewport(description: Record<string, string> = {}): void {
+
+    viewport.set(describeViewport(description))
+
+}
 
 // every layout option, with colors that are easy to tell apart
 export const LAYOUT: IWaveLayoutOptions = {
@@ -41,6 +56,7 @@ export const LAYOUT: IWaveLayoutOptions = {
     peakBottomFillStyle: '#00ff00',
     peakTopProgressFillStyle: '#0000ff',
     peakBottomProgressFillStyle: '#ffff00',
+    peakOpacityPercentage: 100,
 }
 
 // pixels, as pixel() returns them: 'red,green,blue,alpha'

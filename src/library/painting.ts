@@ -21,11 +21,13 @@ export interface IPainting {
     // the height of the part above the line in percent of the whole height
     topPercentage: number;
     colors: IWaveColors;
+    // of the peaks that did not get played yet, 1 is opaque
+    opacity: number;
 }
 
 export function paint(canvasElement: HTMLCanvasElement, context: CanvasRenderingContext2D, painting: IPainting): void {
 
-    const { channels, playedPeaksAmount, canvasWidth, canvasHeight, peakWidth, spaceWidth, topPercentage, colors } = painting
+    const { channels, playedPeaksAmount, canvasWidth, canvasHeight, peakWidth, spaceWidth, topPercentage, colors, opacity } = painting
 
     // setting the dimensions also erases the canvas and resets its context
     canvasElement.height = canvasHeight
@@ -52,6 +54,8 @@ export function paint(canvasElement: HTMLCanvasElement, context: CanvasRendering
     channels.top.forEach((topPeakInPercent, index) => {
 
         const isPlayed = index < playedPeaksAmount
+
+        context.globalAlpha = isPlayed ? 1 : opacity
 
         // the horizontal position of the middle of a peak: a line gets drawn
         // half of its width to the left and half of its width to the right
