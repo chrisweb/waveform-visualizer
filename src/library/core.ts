@@ -4,7 +4,7 @@ import type { IWaveColors } from './painting.js'
 import { paint } from './painting.js'
 import { fitPeaks, hasChannels, toChannels } from './peaks.js'
 import { Seeking } from './seeking.js'
-import { getContentWidth, getDisplayedSize, getGeometry, watchPixelRatio, watchSize } from './sizing.js'
+import { getContainer, getContentWidth, getDisplayedSize, getGeometry, watchPixelRatio, watchSize } from './sizing.js'
 import { DEFAULT_COLORS, DEFAULT_LAYOUT_OPTIONS } from './options.js'
 import type { IWaveClickCallback, IWaveCoreOptions, IWaveData, IWaveLayoutOptions, IWaveSliderOptions } from './options.js'
 
@@ -70,6 +70,12 @@ export class Waveform {
 
     public setCanvasElement(canvasElement: HTMLCanvasElement): void {
 
+        if (canvasElement !== undefined && canvasElement === this._canvasElement && !this._isDestroyed) {
+            // the same canvas again (it may have the focus): only paint it again
+            this._painted = null
+            return
+        }
+
         const canvas = new Canvas()
 
         // this throws if the element can not be used, the current canvas
@@ -89,7 +95,8 @@ export class Waveform {
         this._painted = null
 
         this._seeking = new Seeking(canvasElement, {
-            getCallback: () => { return this._waveClickCallback },
+            canReport: () => { return this._waveClickCallback !== null },
+            report: (positionInPercent) => { this._reportPosition(positionInPercent) },
             getPosition: () => { return this._position },
             showPosition: (positionInPercent) => { this._showPosition(positionInPercent) },
             showPlayerPosition: () => { this._showPosition(this._range ?? 0) },
@@ -204,7 +211,8 @@ export class Waveform {
 
         // a range that is not a number is a range of 0: the progress of a song
         // is NaN as long as its duration is not known
-        this._range = range || 0
+        // (javascript code can pass it as a string)
+        this._range = Number(range) || 0
 
         if (force) {
             this._painted = null
@@ -217,6 +225,18 @@ export class Waveform {
         if (!this._seeking?.isDragging()) {
             this._showPosition(this._range)
         }
+
+    }
+
+    protected _reportPosition(positionInPercent: number): void {
+
+        // from now on this is where the player is, it may be paused and not
+        // call draw()
+        if (this._range !== null) {
+            this._range = positionInPercent
+        }
+
+        this._waveClickCallback!(positionInPercent)
 
     }
 
@@ -247,16 +267,18 @@ export class Waveform {
 
         if (layout.fitContainer) {
 
-            if (canvasElement.parentElement === null) {
+            const container = getContainer(canvasElement)
+
+            if (container === null) {
                 console.warn('can not draw, the canvas element has no parent element to fit into')
                 return
             }
 
-            availableWidth = getContentWidth(canvasElement.parentElement)
+            availableWidth = getContentWidth(container)
 
         }
 
-        const pixelRatio = canvasElement.ownerDocument.defaultView!.devicePixelRatio
+        const pixelRatio = canvasElement.ownerDocument.defaultView?.devicePixelRatio ?? 1
         const geometry = getGeometry(layout, channels.top.length, availableWidth, pixelRatio)
         const { peaksAmount, canvasWidth, canvasHeight, ratio } = geometry
 
@@ -264,8 +286,10 @@ export class Waveform {
             // the container is not displayed (or too narrow). The canvas
             // already gets its height, the page must not move when the
             // container shows up
-            canvasElement.height = canvasHeight
-            this._setDisplayedSize({ height: canvasHeight / ratio })
+            if (canvasElement.height !== Math.floor(canvasHeight)) {
+                canvasElement.height = canvasHeight
+                this._setDisplayedSize({ height: canvasHeight / ratio })
+            }
             this._painted = null
             return
         }
@@ -292,12 +316,13 @@ export class Waveform {
 
     }
 
-    // the canvas has more pixels than it is displayed with when it is sharp
+    // a sharp canvas has more pixels than it is displayed with, and css of the
+    // page (like a width of 100%) must not stretch a waveform that fits
     protected _setDisplayedSize(size: Record<string, number>): void {
 
         const displayedSize = getDisplayedSize(this._canvasElement)
 
-        if (!this._waveLayoutOptions.sharp) {
+        if (!this._waveLayoutOptions.sharp && !this._waveLayoutOptions.fitContainer) {
             displayedSize.undo()
             return
         }
@@ -330,16 +355,18 @@ export class Waveform {
     // starts (or stops) to watch what the waveform depends on
     protected _watchPage(): void {
 
-        if (this._isDestroyed) {
+        const layout = this._waveLayoutOptions
+        const canvasElement = this._canvasElement
+        const view = canvasElement.ownerDocument.defaultView
+
+        // a document without a window never changes
+        if (this._isDestroyed || view === null) {
             return
         }
 
-        const layout = this._waveLayoutOptions
-        const canvasElement = this._canvasElement
-        const view = canvasElement.ownerDocument.defaultView!
         const paintAgain = () => { this._paint() }
 
-        const container = layout.fitContainer ? canvasElement.parentElement : null
+        const container = layout.fitContainer ? getContainer(canvasElement) : null
 
         this._watch('size', container, (element) => { return watchSize(element, paintAgain) })
         this._watch('pixel ratio', layout.sharp ? view : null, (window) => { return watchPixelRatio(window, paintAgain) })

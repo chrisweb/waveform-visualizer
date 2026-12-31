@@ -12,6 +12,7 @@ export interface IWaveGeometry {
     };
 }
 export declare function getGeometry(layout: IWaveLayoutOptions, dataPeaksAmount: number, availableWidth: number | null, pixelRatio: number): IWaveGeometry;
+export declare function getContainer(canvasElement: HTMLCanvasElement): HTMLElement | null;
 export declare function getContentWidth(element: HTMLElement): number;
 export declare function watchSize(element: HTMLElement, onChange: () => void): () => void;
 export declare function watchPixelRatio(view: Window, onChange: () => void): () => void;

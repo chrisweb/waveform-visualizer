@@ -107,6 +107,22 @@ for (const browserName of browserNames()) {
             assert.deepEqual(errors, [])
         })
 
+        test('styles of the page for span elements do not change the colors', async () => {
+            const { page, errors } = await openPage(browser)
+            await addThemedWaveform(page, { peakTopProgressFillStyle: 'color-mix(in srgb, currentColor 100%, transparent)', peakTopFillStyle: 'var(--wave)' }, 'span { color: red !important; background: red !important; border: 1px solid red !important }')
+            assert.deepEqual(await tops(page), [BLUE, BLUE])
+            assert.deepEqual(errors, [])
+        })
+
+        test('the colors of the system follow the color scheme', async () => {
+            const { page, errors } = await openPage(browser, { colorScheme: 'light' })
+            await addThemedWaveform(page, { peakTopFillStyle: 'CanvasText' }, ':root { color-scheme: light dark }')
+            const light = (await tops(page))[1]
+            await page.emulateMedia({ colorScheme: 'dark' })
+            await page.waitForFunction((color) => window.tops()[1] !== color, light, { timeout: 5000 })
+            assert.deepEqual(errors, [])
+        })
+
         test('a theme switch repaints without a call of draw()', async () => {
             const { page, errors } = await openPage(browser)
             await addThemedWaveform(page, { peakTopProgressFillStyle: 'currentColor', peakTopFillStyle: 'var(--wave)' })

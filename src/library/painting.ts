@@ -30,10 +30,17 @@ export function paint(canvasElement: HTMLCanvasElement, context: CanvasRendering
     canvasElement.height = canvasHeight
     canvasElement.width = canvasWidth
 
-    // the rectangle is in pixels of the canvas (whole ones are sharp), the
-    // color is in displayed pixels: a gradient or a pattern looks the same on
-    // every screen
+    // the rectangle is in pixels of the canvas (whole ones are sharp)
     const paintRectangle = (left: number, top: number, width: number, height: number, color: IFillStyle) => {
+
+        if (typeof color === 'string') {
+            context.fillStyle = color
+            context.fillRect(left, top, width, height)
+            return
+        }
+
+        // the coordinates of a gradient or a pattern are displayed pixels: it
+        // looks the same on every screen
         context.beginPath()
         context.rect(left, top, width, height)
         context.save()
@@ -41,6 +48,7 @@ export function paint(canvasElement: HTMLCanvasElement, context: CanvasRendering
         context.fillStyle = color
         context.fill()
         context.restore()
+
     }
 
     paintRectangle(0, 0, canvasWidth, canvasHeight, colors.background)

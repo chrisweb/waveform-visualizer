@@ -67,13 +67,36 @@ export function getGeometry(layout: IWaveLayoutOptions, dataPeaksAmount: number,
 
 }
 
+function getParent(element: Element): HTMLElement | null {
+
+    // the parent of the first elements in a shadow root is its host
+    return element.parentElement ?? (element.getRootNode() as ShadowRoot).host as HTMLElement ?? null
+
+}
+
+// the element whose width the canvas can use: the closest one that has a width
+// of its own, null if there is none
+export function getContainer(canvasElement: HTMLCanvasElement): HTMLElement | null {
+
+    const view = canvasElement.ownerDocument.defaultView
+
+    let container = getParent(canvasElement)
+
+    while (view !== null && container !== null && /^(inline|contents)$/.test(view.getComputedStyle(container).display)) {
+        container = getParent(container)
+    }
+
+    return container
+
+}
+
 // the width inside of an element, 0 if it is not displayed
 export function getContentWidth(element: HTMLElement): number {
 
-    const style = element.ownerDocument.defaultView!.getComputedStyle(element)
+    const style = element.ownerDocument.defaultView?.getComputedStyle(element)
 
     // not a width in pixels, like auto: the element has no layout
-    if (!style.width.endsWith('px')) {
+    if (!style?.width.endsWith('px')) {
         return 0
     }
 

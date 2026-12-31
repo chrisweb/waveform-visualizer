@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Waveform } from '../../src/index.js'
-import { createCanvas, createWaveform, pixel, peakColumn, clearCanvas, captureWarnings, LAYOUT, RED, GREEN, BLUE, YELLOW, BLACK, CLEAR } from './helpers.js'
+import { createCanvas, createWaveform, pixel, peakColumn, clearCanvas, captureWarnings, LAYOUT, RED, GREEN, BLUE, YELLOW, BLACK, CLEAR, page } from './helpers.js'
 
 // four peaks: a full one, a half one, an empty one, a full one
 const DATA = [100, 50, 0, 100]
@@ -508,6 +508,42 @@ test('drawing: a layout object that got changed and passed again repaints', () =
     waveform.draw(0)
 
     assert.equal(pixel(canvas, peakColumn(0), 10), BLUE)
+
+})
+
+test('drawing: a canvas in a document without a window gets painted', () => {
+
+    // the content of a template belongs to such a document, like the one of a
+    // removed iframe
+    const template = page.document.createElement('template')
+
+    template.innerHTML = '<div style="width: 300px"><canvas></canvas></div>'
+
+    const canvas = template.content.querySelector('canvas')!
+    const waveform = new Waveform({ canvasElement: canvas, data: DATA, layout: { ...LAYOUT, peakBottomFillStyle: 'currentColor', sharp: true } })
+
+    waveform.draw()
+
+    assert.equal(canvas.width, 11)
+    assert.equal(pixel(canvas, peakColumn(0), 10), RED)
+
+    // there is no layout: like a hidden container
+    waveform.setLayoutOptions({ fitContainer: true })
+
+    assert.doesNotThrow(() => { waveform.draw() })
+
+    waveform.destroy()
+
+})
+
+test('drawing: a range given as a string is drawn like a number', () => {
+
+    const { waveform, canvas } = createWaveform(DATA)
+
+    waveform.draw('50' as unknown as number)
+
+    assert.equal(pixel(canvas, peakColumn(0), 10), BLUE)
+    assert.equal(pixel(canvas, peakColumn(3), 10), RED)
 
 })
 

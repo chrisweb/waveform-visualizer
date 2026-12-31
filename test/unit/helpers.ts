@@ -181,10 +181,11 @@ export function click(canvas: HTMLCanvasElement, clientX: number, detail = 0): M
 
 }
 
-// a pointer event (pointerdown, pointermove, ...) of the main button of a mouse
+// a pointer event (pointerdown, pointermove, ...) of the main button of a mouse,
+// buttons are the ones that are pressed
 export function pointer(canvas: HTMLCanvasElement, type: string, clientX: number, options: PointerEventInit = {}): void {
 
-    canvas.dispatchEvent(new dom.window.PointerEvent(type, { clientX: clientX, pointerId: 1, isPrimary: true, button: 0, bubbles: true, cancelable: true, ...options }))
+    canvas.dispatchEvent(new dom.window.PointerEvent(type, { clientX: clientX, pointerId: 1, isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, bubbles: true, cancelable: true, ...options }))
 
 }
 

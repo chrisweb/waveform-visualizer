@@ -180,6 +180,107 @@ test('drag: the progress of the player waits until the drag is over', () => {
 
 })
 
+test('drag: after a seek the player is at the new position, also when it is paused and does not draw', () => {
+
+    const { waveform, canvas, positions } = createSeekableWaveform({ dragToSeek: true, slider: SLIDER })
+
+    waveform.draw(10)
+
+    // by a drag, by a key, and by a click
+    for (const [seek, played] of [
+        [() => { pointer(canvas, 'pointerdown', 120); pointer(canvas, 'pointermove', 180); pointer(canvas, 'pointerup', 180) }, 8],
+        [() => { pressKey(canvas, 'End') }, 10],
+        [() => { click(canvas, 130) }, 3],
+    ] as const) {
+
+        seek()
+        pointer(canvas, 'pointerdown', 120)
+        pointer(canvas, 'pointermove', 150)
+        assert.equal(playedPeaks(canvas), 5)
+        pointer(canvas, 'pointercancel', 150)
+        assert.equal(playedPeaks(canvas), played)
+
+    }
+
+    assert.deepEqual(positions, [80, 100, 30])
+
+})
+
+test('drag: a pointer that got released without telling the canvas does not drag any more', () => {
+
+    const { waveform, canvas, positions } = createSeekableWaveform({ dragToSeek: true })
+
+    // the canvas got removed from the page during the drag: the document gets
+    // the event
+    waveform.draw(10)
+    pointer(canvas, 'pointerdown', 120)
+    pointer(canvas, 'pointermove', 150)
+    page.document.dispatchEvent(new page.PointerEvent('lostpointercapture', { pointerId: 1 }))
+    assert.equal(playedPeaks(canvas), 1)
+
+    // nobody got an event
+    pointer(canvas, 'pointerdown', 120)
+    pointer(canvas, 'pointermove', 150)
+    pointer(canvas, 'pointermove', 170, { buttons: 0 })
+    assert.equal(playedPeaks(canvas), 1)
+    waveform.draw(20)
+    assert.equal(playedPeaks(canvas), 2)
+    assert.deepEqual(positions, [])
+
+})
+
+test('drag: a short move is already a drag', () => {
+
+    const { waveform, canvas, positions } = createSeekableWaveform({ dragToSeek: true })
+
+    waveform.draw(10)
+    pointer(canvas, 'pointerdown', 150)
+    pointer(canvas, 'pointermove', 154)
+    pointer(canvas, 'pointerup', 154)
+
+    assert.deepEqual(positions, [54])
+
+    // a click of a script counts, also right after a drag
+    click(canvas, 170)
+    assert.deepEqual(positions, [54, 70])
+
+})
+
+test('drag: a waveform that gets created again by the callback does not report the drag twice', () => {
+
+    const { waveform, canvas, positions } = createSeekableWaveform({ dragToSeek: true })
+    const report = (position: number) => { positions.push(position) }
+
+    // like a component whose effect depends on something the seek changes
+    waveform.setWaveformClickCallback((position) => {
+        report(position)
+        waveform.destroy()
+        new Waveform({ canvasElement: canvas, data: [100], layout: LAYOUT, dragToSeek: true, waveformClickCallback: report }).draw()
+    })
+    waveform.draw(10)
+    pointer(canvas, 'pointerdown', 120)
+    pointer(canvas, 'pointermove', 150)
+    pointer(canvas, 'pointerup', 150)
+    click(canvas, 150, 1)
+
+    assert.deepEqual(positions, [50])
+
+})
+
+test('drag: turning it off during a drag goes back to the player', () => {
+
+    const { waveform, canvas, positions } = createSeekableWaveform({ dragToSeek: true })
+
+    waveform.draw(10)
+    pointer(canvas, 'pointerdown', 120)
+    pointer(canvas, 'pointermove', 150)
+    waveform.setDragToSeek(false)
+
+    assert.equal(playedPeaks(canvas), 1)
+    assert.deepEqual(positions, [])
+
+})
+
 test('drag: other keys do not end it, and Escape is for the page when nothing gets dragged', () => {
 
     const { waveform, canvas, positions } = createSeekableWaveform({ dragToSeek: true })
@@ -319,6 +420,7 @@ test('drag: it can be turned on and off, the canvas gets its own styles back', (
     assert.equal(waveform.getDragToSeek(), true)
     // the page still scrolls vertically when the touch starts on the waveform
     assert.equal(canvas.style.getPropertyValue('touch-action'), 'pan-y')
+    assert.equal(canvas.style.getPropertyValue('user-select'), 'none')
 
     waveform.setDragToSeek(false)
     assert.equal(waveform.getDragToSeek(), false)
@@ -404,6 +506,37 @@ test('slider: pressing a key again goes on, also when the player did not move ye
     // the end is the end, the page still must not scroll
     assert.equal(pressKey(canvas, 'ArrowRight').defaultPrevented, true)
     assert.deepEqual(positions, [85, 95, 100])
+
+})
+
+test('slider: a range and a step given as strings are numbers', () => {
+
+    const { waveform, canvas, positions } = createSeekableWaveform({ slider: { label: 'Seek', stepInPercent: '10' as unknown as number } })
+
+    waveform.draw('37.00' as unknown as number)
+    pressKey(canvas, 'ArrowRight')
+    pressKey(canvas, 'ArrowLeft')
+
+    assert.deepEqual(positions, [47, 37])
+    assert.equal(canvas.getAttribute('aria-valuenow'), '37')
+
+})
+
+test('slider: setting the same canvas element again keeps its focus', () => {
+
+    const { waveform, canvas } = createSeekableWaveform({ slider: SLIDER })
+    let blurs = 0
+
+    waveform.draw(10)
+    canvas.focus()
+    canvas.addEventListener('blur', () => { blurs++ })
+    const observer = new page.MutationObserver(() => { /* takeRecords() gets the changes */ })
+    observer.observe(canvas, { attributes: true, attributeFilter: ['tabindex', 'role'] })
+    waveform.setCanvasElement(canvas)
+
+    assert.equal(observer.takeRecords().length, 0)
+    assert.equal(page.document.activeElement, canvas)
+    assert.equal(blurs, 0)
 
 })
 

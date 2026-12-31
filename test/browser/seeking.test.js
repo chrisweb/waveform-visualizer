@@ -145,21 +145,47 @@ for (const browserName of browserNames()) {
             assert.deepEqual(errors, [])
         })
 
+        test('a canvas that gets removed from the page during a drag works again when it is back', async () => {
+            const { page, errors } = await openPage(browser)
+            const box = await addSeekableWaveform(page, { dragToSeek: true })
+            await page.mouse.move(box.x + 100, box.y + 50)
+            await page.mouse.down()
+            await page.mouse.move(box.x + 200, box.y + 50, { steps: 4 })
+            await evaluateInPage(page, () => { window.removed = document.getElementById('c'); window.removed.remove() })
+            await page.mouse.up()
+            await evaluateInPage(page, () => { document.getElementById('box').appendChild(window.removed) })
+            await page.mouse.move(box.x + 250, box.y + 50, { steps: 4 })
+            await evaluateInPage(page, () => { window.waveform.draw(20) })
+            assert.equal(await played(page), 20)
+            assert.deepEqual(await positions(page), [])
+            assert.deepEqual(errors, [])
+        })
+
         test('after destroy() nothing is left on the canvas', async () => {
-            const { page, errors, countClickListeners } = await openPage(browser)
-            const box = await addSeekableWaveform(page, { dragToSeek: true, slider: { label: 'Seek' } })
+            const { page, errors, getListenerTypes } = await openPage(browser)
+            const box = await addSeekableWaveform(page, { dragToSeek: true, slider: { label: 'Seek' }, layout: { fitContainer: true, sharp: true, peakTopFillStyle: 'currentColor' } })
+            // also after a drag
+            await page.mouse.move(box.x + 50, box.y + 50)
+            await page.mouse.down()
+            await page.mouse.move(box.x + 90, box.y + 50, { steps: 4 })
+            await page.mouse.up()
+            await evaluateInPage(page, () => { window.positions = [] })
             const attributes = await evaluateInPage(page, () => {
                 window.waveform.destroy()
                 return [...document.getElementById('c').getAttributeNames()].sort().concat(document.getElementById('c').style.cssText)
             })
-            assert.deepEqual(attributes, ['height', 'id', 'style', 'width', 'display: block;'])
+            // the drawing and its displayed size stay
+            assert.deepEqual(attributes, ['height', 'id', 'style', 'width', 'display: block; height: 100px; width: 299px;'])
             await page.mouse.move(box.x + 100, box.y + 50)
             await page.mouse.down()
             await page.mouse.move(box.x + 200, box.y + 50, { steps: 4 })
             await page.mouse.up()
             assert.deepEqual(await positions(page), [])
             if (browserName === 'chromium') {
-                assert.equal(await countClickListeners('#c'), 0)
+                assert.deepEqual(await getListenerTypes('document.getElementById("c")'), [])
+                assert.deepEqual(await getListenerTypes('document'), [])
+                // playwright has listeners of its own on the window
+                assert.equal((await getListenerTypes('window')).includes('resize'), false)
             }
             assert.deepEqual(errors, [])
         })

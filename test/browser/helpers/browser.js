@@ -101,16 +101,21 @@ export async function openPage(browser, contextOptions = {}) {
     })
     await page.goto(`${ORIGIN}/`)
 
-    // the number of click listeners on an element (Chromium only, it uses the DevTools protocol)
-    const countClickListeners = async (selector) => {
+    // the types of the listeners on an element, or on the document or the window (Chromium only, it uses the DevTools protocol)
+    const getListenerTypes = async (expression) => {
         const cdp = await context.newCDPSession(page)
-        const { result } = await cdp.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(selector)})` })
+        const { result } = await cdp.send('Runtime.evaluate', { expression })
         const { listeners } = await cdp.send('DOMDebugger.getEventListeners', { objectId: result.objectId })
         await cdp.detach()
-        return listeners.filter((listener) => listener.type === 'click').length
+        return listeners.map((listener) => listener.type).sort()
     }
 
-    return { page, context, errors, countClickListeners }
+    const countClickListeners = async (selector) => {
+        const types = await getListenerTypes(`document.querySelector(${JSON.stringify(selector)})`)
+        return types.filter((type) => type === 'click').length
+    }
+
+    return { page, context, errors, countClickListeners, getListenerTypes }
 }
 
 // a real mouse click on an element, at a horizontal position given as a

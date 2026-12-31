@@ -115,6 +115,55 @@ for (const browserName of browserNames()) {
             assert.deepEqual(errors, [])
         })
 
+        test('a width of the page for the canvas does not stretch it and causes no endless resizing', async () => {
+            const { page, errors } = await openPage(browser)
+            await evaluateInPage(page, () => { document.head.insertAdjacentHTML('beforeend', '<style>canvas { width: 100% }</style>') })
+            await addFittedWaveform(page, 'width: 300px')
+            for (const width of [451, 200, 310]) {
+                await styleContainer(page, 'width', `${width}px`)
+                const result = await state(page)
+                assert.equal(result.displayedWidth, result.canvasWidth, `${width}`)
+                assert.equal(result.displayedHeight, 100)
+                assert.deepEqual(result.errors, [])
+            }
+            assert.deepEqual(errors, [])
+        })
+
+        test('in a flex row it grows and shrinks, with the min-width the readme asks for', async () => {
+            const { page, errors } = await openPage(browser)
+            await addFittedWaveform(page, 'flex: 1; min-width: 0')
+            const widths = await evaluateInPage(page, async () => {
+                const row = document.createElement('div')
+                row.innerHTML = '<button style="width: 50px">Play</button>'
+                document.body.appendChild(row)
+                row.appendChild(document.getElementById('container'))
+                const seen = []
+                for (const width of [349, 649, 200]) {
+                    row.style.cssText = `display: flex; width: ${width}px`
+                    await window.settle()
+                    seen.push(document.getElementById('c').width)
+                }
+                return seen
+            })
+            assert.deepEqual(widths, [299, 599, 149])
+            assert.deepEqual(errors, [])
+        })
+
+        test('a canvas in inline elements uses the width of the block around them', async () => {
+            const { page, errors } = await openPage(browser)
+            await addFittedWaveform(page, 'width: 300px')
+            const width = await evaluateInPage(page, async () => {
+                const link = document.createElement('a')
+                document.getElementById('container').appendChild(link).appendChild(document.getElementById('c'))
+                window.waveform.draw(60)
+                document.getElementById('container').style.width = '150px'
+                await window.settle()
+                return document.getElementById('c').width
+            })
+            assert.equal(width, 149)
+            assert.deepEqual(errors, [])
+        })
+
         test('sharp uses the pixels of the screen, without blurred edges', async () => {
             for (const ratio of [1, 1.25, 1.5, 2]) {
                 const { page, errors } = await openPage(browser, { deviceScaleFactor: ratio })

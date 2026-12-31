@@ -39,6 +39,7 @@ export declare class Waveform {
      * @param range
      */
     draw(range?: number, force?: boolean): void;
+    protected _reportPosition(positionInPercent: number): void;
     protected _showPosition(positionInPercent: number): void;
     protected _paint(): void;
     protected _setDisplayedSize(size: Record<string, number>): void;

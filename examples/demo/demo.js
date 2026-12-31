@@ -134,7 +134,7 @@ function tick(time) {
         return
     }
 
-    seconds = Math.min(DURATION_IN_SECONDS, seconds + ((time - previousTime) / 1000))
+    seconds = Math.min(DURATION_IN_SECONDS, seconds + (Math.max(0, time - previousTime) / 1000))
     previousTime = time
     showProgress()
 

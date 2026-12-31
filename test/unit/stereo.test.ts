@@ -81,6 +81,18 @@ test('stereo: lists without peaks warn like empty wave data', () => {
 
 })
 
+test('stereo: typed arrays are channels too', () => {
+
+    const { waveform, canvas } = createWaveform([Float32Array.of(100, 0), Float32Array.of(0, 100)] as unknown as number[][])
+
+    waveform.draw()
+
+    assert.equal(canvas.width, 5)
+    assert.equal(pixel(canvas, peakColumn(0), 10), RED)
+    assert.equal(pixel(canvas, peakColumn(1), 90), GREEN)
+
+})
+
 test('stereo: the wave data is returned the way it got set', () => {
 
     const data = [[1, 2], [3, 4]]

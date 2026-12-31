@@ -39,7 +39,8 @@ test('size: as many peaks as fit into the container', () => {
         waveform.draw()
 
         assert.equal(canvas.width, canvasWidth, width)
-        assert.equal(canvas.getAttribute('style'), null)
+        // css of the page, like a width of 100%, must not stretch it
+        assert.deepEqual([canvas.style.width, canvas.style.height], [`${canvasWidth}px`, '100px'])
 
     }
 
@@ -219,6 +220,87 @@ test('size: without a container draw() warns and paints nothing', () => {
     waveform.draw()
 
     assert.equal(canvas.width, 5)
+
+})
+
+test('size: elements that have no width of their own are skipped', () => {
+
+    const { waveform, canvas, container } = createFittedWaveform('5px', [100, 100])
+    const contents = document.createElement('div')
+    const inline = document.createElement('span')
+
+    contents.style.display = 'contents'
+    container.appendChild(contents)
+    contents.appendChild(inline)
+    inline.appendChild(canvas)
+    waveform.draw()
+
+    assert.equal(canvas.width, 5)
+
+    resize(container, '11px')
+    assert.equal(canvas.width, 11)
+
+    waveform.destroy()
+
+})
+
+test('size: the host of a shadow root is the container of a canvas right in it', () => {
+
+    const { waveform, canvas, container } = createFittedWaveform('5px', [100, 100])
+
+    container.attachShadow({ mode: 'open' }).appendChild(canvas)
+    waveform.draw()
+
+    assert.equal(canvas.width, 5)
+
+    waveform.destroy()
+
+})
+
+test('size: a scrollbar of the container does not count', () => {
+
+    const { waveform, canvas, container } = createFittedWaveform('316px', [100])
+
+    container.style.boxSizing = 'border-box'
+    container.style.border = '1px solid black'
+    // the layout jsdom does not have: 15 pixels for the scrollbar
+    Object.defineProperty(container, 'offsetWidth', { value: 316 })
+    Object.defineProperty(container, 'clientWidth', { value: 299 })
+    waveform.draw()
+
+    assert.equal(canvas.width, 299)
+
+})
+
+test('size: a million peaks can be fitted', () => {
+
+    const { waveform, canvas } = createFittedWaveform('5px', new Array(1000000).fill(100))
+
+    waveform.draw()
+
+    assert.equal(pixel(canvas, peakColumn(0), 0), RED)
+
+})
+
+test('size: drawing the same again changes nothing in the page, also when the container is hidden', () => {
+
+    for (const width of ['11px', 'auto']) {
+
+        const { waveform, canvas } = createFittedWaveform(width, [100, 100], { sharp: true, peakTopFillStyle: 'currentColor', waveHeightInPixel: 40.5 })
+        const observer = new page.MutationObserver(() => { /* takeRecords() gets the changes */ })
+
+        waveform.draw(50)
+        observer.observe(canvas, { attributes: true, childList: true, subtree: true })
+
+        for (let i = 0; i < 60; i++) {
+            waveform.draw(50 + (i / 1000))
+        }
+
+        assert.equal(observer.takeRecords().length, 0, width)
+
+        waveform.destroy()
+
+    }
 
 })
 

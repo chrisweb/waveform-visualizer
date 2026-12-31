@@ -8,7 +8,8 @@ export interface IWaveChannels {
 
 export function hasChannels(data: IWaveData): data is number[][] {
 
-    return Array.isArray(data[0])
+    // a list of numbers, or of numbers in a typed array
+    return Array.isArray(data[0]) || ArrayBuffer.isView(data[0])
 
 }
 
@@ -23,6 +24,11 @@ export function toChannels(data: IWaveData): IWaveChannels {
 
     // a channel that is shorter ends with silence
     const fill = (peaks: number[]) => {
+
+        if (peaks.length === peaksAmount) {
+            return peaks
+        }
+
         return Array.from({ length: peaksAmount }, (_, index) => { return peaks[index] ?? 0 })
     }
 
@@ -43,7 +49,15 @@ export function fitPeaks(peaks: number[], peaksAmount: number): number[] {
         const start = Math.floor(index * peaks.length / peaksAmount)
         const end = Math.max(start + 1, Math.ceil((index + 1) * peaks.length / peaksAmount))
 
-        return Math.max(...peaks.slice(start, end))
+        let loudest = 0
+
+        for (let i = start; i < end; i++) {
+            if (peaks[i] > loudest) {
+                loudest = peaks[i]
+            }
+        }
+
+        return loudest
 
     })
 

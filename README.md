@@ -308,8 +308,10 @@ waveform.setLayoutOptions({
 waveform.draw(progress)
 ```
 
-* **fitContainer** draws as many peaks as fit into the parent element of the canvas, each one is as high as the loudest of the peaks it stands for. The waveform repaints itself when the parent element gets another width, and when it was hidden and shows up. The parent element needs a width of its own (like a normal `div`), not one that depends on its content. Pass enough peaks for the widest place, a few hundred to a thousand, if there are not enough they get repeated
-* **sharp** draws in the pixels of the screen, without it a waveform is a bit blurred on a high density screen (most phones and many laptops). The displayed size stays the same, the canvas gets it as inline `width` and `height` style. The waveform repaints itself when the page gets zoomed or moves to another screen
+* **fitContainer** draws as many peaks as fit into the parent element of the canvas, each one is as high as the loudest of the peaks it stands for. The waveform repaints itself when the parent element gets another width, and when it was hidden and shows up. The parent element needs a width of its own (like a normal `div`), not one that depends on its content. If it is an item of a flex row or a grid give it `min-width: 0` (or use `minmax(0, 1fr)` for the grid column), otherwise the browser never makes it smaller than the waveform that is already in it. Pass enough peaks for the widest place, a few hundred to a thousand, if there are not enough they get repeated
+* **sharp** draws in the pixels of the screen, without it a waveform is a bit blurred on a high density screen (most phones and many laptops). The waveform repaints itself when the page gets zoomed or moves to another screen
+
+Note: with one of these options the canvas gets its displayed size as inline `width` and `height` style, a size for the canvas in your css (like `width: 100%`) has no effect any more, remove it
 
 ## colors of the page
 
@@ -344,17 +346,20 @@ const waveform = new Waveform({
     slider: {
         label: 'Position in the song',
         valueText: (positionInPercent) => {
-            return Math.round(player.duration * positionInPercent / 100) + ' seconds'
+            // the duration is NaN until the player knows it
+            return Math.round((player.duration || 0) * positionInPercent / 100) + ' seconds'
         },
     },
 })
 ```
 
-* **dragToSeek** lets the user drag the position with the mouse or a finger. The waveform follows the pointer, the callback gets called once, when the pointer is released. Calls of `draw()` during a drag do not disturb it. The escape key goes back to the position of the player. A vertical swipe on the waveform still scrolls the page
+* **dragToSeek** lets the user drag the position with the mouse or a finger. The waveform follows the pointer, the callback gets called once, when the pointer is released. Calls of `draw()` during a drag do not disturb it. The escape key goes back to the position of the player. A vertical swipe on the waveform still scrolls the page, a horizontal one always drags (a waveform that is wider than the element around it can not be swiped sideways any more)
 * **slider** makes the canvas a slider that has the focus like a form element: the arrow keys move the position by one step, page up and page down by two steps, home and end go to the start and the end. Screen readers announce it with these options:
   * label: [string] what the slider is called, in the language of your page
   * stepInPercent?: [number] (default: 5) how far an arrow key moves the position
   * valueText?: [(positionInPercent: number) => string] what a screen reader says instead of the percentage
+
+Note: after the callback got called the waveform stays at the new position until the next `draw()`. If your player needs a moment to get there, call `draw()` again when it arrived (for example in its `seeked` event), otherwise the waveform jumps back to the old position in between
 
 Note: if your page already has a slider for the position (like the one of an `audio` element with controls), leave the **slider** option off and add `aria-hidden="true"` to the canvas, one slider is enough for a screen reader
 
@@ -386,7 +391,7 @@ If there are more than two lists only the first two get drawn (with a warning in
 * setSlider(slider: IWaveSliderOptions | null): void, to make the canvas a [slider](#seeking), to change its options (for example when the language of the page changes), or to turn it off (null)
 * getSlider(): IWaveSliderOptions | null, to get the current options of the slider
 * draw(range: number, force: boolean): void, if range is not set it will be zero by default, draw will tell the waveform to draw the peaks, range is a percentage value (it must be a number between 0 and 100) the color of the peaks inside of the range percentage can get drawn using a different color to show the current playing progress of the sound (or song), a range that is not a number (the progress is NaN as long as the duration of a song is not known) is drawn like a range of 0, the waveform only performs a redraw if the range or the layout options changed, or if wave data or a canvas element got set since the last call, if force is set to true (default false) then the waveform will perform a redraw in any case
-* destroy(): void, tells the waveform visualizer to shutdown, which removes all its listeners and gives the canvas its own attributes back, the drawing stays (in React and similar frameworks call it when the component gets unmounted)
+* destroy(): void, tells the waveform visualizer to shutdown, which removes all its listeners and the attributes of the slider, the drawing and its size stay (in React and similar frameworks call it when the component gets unmounted)
 
 ## development: build
 

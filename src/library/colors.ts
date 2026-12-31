@@ -1,7 +1,8 @@
 import type { IFillStyle } from './painting.js'
 
-// colors that a canvas can not work out itself, or only in some browsers
-const PAGE_COLOR = /currentcolor|var\(|light-dark\(|color-mix\(/i
+// colors that a canvas can not work out itself, or only in some browsers, and
+// the colors of the system, which are different in light and dark
+const PAGE_COLOR = /currentcolor|var\(|light-dark\(|color-mix\(|\b(canvas|canvastext|linktext|visitedtext|activetext|buttonface|buttontext|buttonborder|field|fieldtext|highlight|highlighttext|selecteditem|selecteditemtext|mark|marktext|graytext|accentcolor|accentcolortext)\b/i
 const CURRENT_COLOR = /^\s*currentcolor\s*$/i
 
 // if the color can change when the page changes, for example its theme
@@ -35,8 +36,11 @@ export class ColorReader {
             return color
         }
 
-        if (!this._canvasElement.isConnected) {
-            // css works out nothing outside of the document
+        const { isConnected, ownerDocument } = this._canvasElement
+
+        if (!isConnected || ownerDocument.defaultView === null) {
+            // css works out nothing outside of the document, or in a document
+            // without a window (of a template, or of an iframe that got removed)
             return dependsOnPage(color) ? defaultColor : color
         }
 
@@ -87,6 +91,8 @@ export class ColorReader {
 
         // the high contrast mode must not replace the colors of the waveform
         probe.style.setProperty('forced-color-adjust', 'none', 'important')
+        // the page can have styles for this element
+        probe.style.setProperty('color', 'inherit', 'important')
         probe.style.setProperty('background-color', color, 'important')
         probe.style.setProperty('border-top-color', color, 'important')
 
@@ -105,6 +111,20 @@ export class ColorReader {
         return isUsable ? backgroundColor : null
 
     }
+
+}
+
+// if the element is one of those the node is in, also when the node is in a
+// shadow root
+function isAround(element: Node, node: Node): boolean {
+
+    let current: Node | undefined = node
+
+    while (current !== undefined && !element.contains(current)) {
+        current = (current.getRootNode() as ShadowRoot).host
+    }
+
+    return current !== undefined
 
 }
 
@@ -127,7 +147,7 @@ export function watchTheme(canvasElement: HTMLCanvasElement, onChange: () => voi
 
     // while a color fades, the page still reports the previous one
     const onTransitionEnd = (event: Event) => {
-        if ((event.target as Node).contains(canvasElement)) {
+        if (isAround(event.target as Node, canvasElement)) {
             onChange()
         }
     }

@@ -1,7 +1,8 @@
 import { ElementChanges } from './changes.js';
-import type { IWaveClickCallback, IWaveSliderOptions } from './options.js';
+import type { IWaveSliderOptions } from './options.js';
 export interface ISeekingHost {
-    getCallback: () => IWaveClickCallback | null;
+    canReport: () => boolean;
+    report: (positionInPercent: number) => void;
     getPosition: () => number;
     showPosition: (positionInPercent: number) => void;
     showPlayerPosition: () => void;
@@ -12,9 +13,8 @@ export declare class Seeking {
     protected _press: {
         pointerId: number;
         clientX: number;
-        isDrag: boolean;
+        state: 'pressed' | 'dragging' | 'cancelled';
     } | null;
-    protected _ignoresClick: boolean;
     protected _slider: IWaveSliderOptions | null;
     protected _dragChanges: ElementChanges;
     protected _sliderChanges: ElementChanges;
@@ -30,7 +30,7 @@ export declare class Seeking {
     protected _onPointerUp: (event: PointerEvent) => void;
     protected _onPointerCancel: (event: PointerEvent) => void;
     protected _onKeyDownDuringPress: (event: KeyboardEvent) => void;
-    protected _cancelPress(): void;
+    protected _cancelDrag(): void;
     protected _endPress(): void;
     protected _onKeyDown: (event: KeyboardEvent) => void;
     protected _getKeyDistance(key: string): number | null;

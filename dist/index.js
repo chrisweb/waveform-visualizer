@@ -12,8 +12,9 @@ class Canvas {
     }
 }
 
-// colors that a canvas can not work out itself, or only in some browsers
-const PAGE_COLOR = /currentcolor|var\(|light-dark\(|color-mix\(/i;
+// colors that a canvas can not work out itself, or only in some browsers, and
+// the colors of the system, which are different in light and dark
+const PAGE_COLOR = /currentcolor|var\(|light-dark\(|color-mix\(|\b(canvas|canvastext|linktext|visitedtext|activetext|buttonface|buttontext|buttonborder|field|fieldtext|highlight|highlighttext|selecteditem|selecteditemtext|mark|marktext|graytext|accentcolor|accentcolortext)\b/i;
 const CURRENT_COLOR = /^\s*currentcolor\s*$/i;
 // if the color can change when the page changes, for example its theme
 function dependsOnPage(color) {
@@ -35,8 +36,10 @@ class ColorReader {
         if (typeof color !== 'string') {
             return color;
         }
-        if (!this._canvasElement.isConnected) {
-            // css works out nothing outside of the document
+        const { isConnected, ownerDocument } = this._canvasElement;
+        if (!isConnected || ownerDocument.defaultView === null) {
+            // css works out nothing outside of the document, or in a document
+            // without a window (of a template, or of an iframe that got removed)
             return dependsOnPage(color) ? defaultColor : color;
         }
         let result = this._colors.get(color);
@@ -71,6 +74,8 @@ class ColorReader {
         const probe = this._canvasElement.ownerDocument.createElement('span');
         // the high contrast mode must not replace the colors of the waveform
         probe.style.setProperty('forced-color-adjust', 'none', 'important');
+        // the page can have styles for this element
+        probe.style.setProperty('color', 'inherit', 'important');
         probe.style.setProperty('background-color', color, 'important');
         probe.style.setProperty('border-top-color', color, 'important');
         this._canvasElement.appendChild(probe);
@@ -83,6 +88,15 @@ class ColorReader {
         probe.remove();
         return isUsable ? backgroundColor : null;
     }
+}
+// if the element is one of those the node is in, also when the node is in a
+// shadow root
+function isAround(element, node) {
+    let current = node;
+    while (current !== undefined && !element.contains(current)) {
+        current = current.getRootNode().host;
+    }
+    return current !== undefined;
 }
 // calls back when the colors of the page may have changed, returns a function
 // that stops watching
@@ -97,7 +111,7 @@ function watchTheme(canvasElement, onChange) {
     colorScheme.addEventListener('change', onChange);
     // while a color fades, the page still reports the previous one
     const onTransitionEnd = (event) => {
-        if (event.target.contains(canvasElement)) {
+        if (isAround(event.target, canvasElement)) {
             onChange();
         }
     };
@@ -115,10 +129,15 @@ function paint(canvasElement, context, painting) {
     // setting the dimensions also erases the canvas and resets its context
     canvasElement.height = canvasHeight;
     canvasElement.width = canvasWidth;
-    // the rectangle is in pixels of the canvas (whole ones are sharp), the
-    // color is in displayed pixels: a gradient or a pattern looks the same on
-    // every screen
+    // the rectangle is in pixels of the canvas (whole ones are sharp)
     const paintRectangle = (left, top, width, height, color) => {
+        if (typeof color === 'string') {
+            context.fillStyle = color;
+            context.fillRect(left, top, width, height);
+            return;
+        }
+        // the coordinates of a gradient or a pattern are displayed pixels: it
+        // looks the same on every screen
         context.beginPath();
         context.rect(left, top, width, height);
         context.save();
@@ -139,7 +158,8 @@ function paint(canvasElement, context, painting) {
 }
 
 function hasChannels(data) {
-    return Array.isArray(data[0]);
+    // a list of numbers, or of numbers in a typed array
+    return Array.isArray(data[0]) || ArrayBuffer.isView(data[0]);
 }
 function toChannels(data) {
     if (!hasChannels(data)) {
@@ -149,6 +169,9 @@ function toChannels(data) {
     const peaksAmount = Math.max(top.length, bottom.length);
     // a channel that is shorter ends with silence
     const fill = (peaks) => {
+        if (peaks.length === peaksAmount) {
+            return peaks;
+        }
         return Array.from({ length: peaksAmount }, (_, index) => { return peaks[index] ?? 0; });
     };
     return { top: fill(top), bottom: fill(bottom) };
@@ -162,7 +185,13 @@ function fitPeaks(peaks, peaksAmount) {
     return Array.from({ length: peaksAmount }, (_, index) => {
         const start = Math.floor(index * peaks.length / peaksAmount);
         const end = Math.max(start + 1, Math.ceil((index + 1) * peaks.length / peaksAmount));
-        return Math.max(...peaks.slice(start, end));
+        let loudest = 0;
+        for (let i = start; i < end; i++) {
+            if (peaks[i] > loudest) {
+                loudest = peaks[i];
+            }
+        }
+        return loudest;
     });
 }
 
@@ -217,22 +246,25 @@ class ElementChanges {
 // a press that moves less than this (in css pixels) is a click
 const DRAG_DISTANCE = 3;
 const DEFAULT_STEP_IN_PERCENT = 5;
+// the browser sends a click right after the release of a mouse button
+const CLICK_DELAY_IN_MILLISECONDS = 500;
+// when a drag ended. This belongs to the canvas: the callback can lead to a new
+// waveform on the same canvas before the click arrives
+const dragEnds = new WeakMap();
 // what the user does with the waveform to change the position of the player:
 // clicks, drags and keys
 class Seeking {
     constructor(canvasElement, host) {
         this._press = null;
-        this._ignoresClick = false;
         this._slider = null;
         this._onClick = (event) => {
             // the click at the end of a drag, a click of a script or a screen
             // reader has no detail
-            if (this._ignoresClick && event.detail > 0) {
-                this._ignoresClick = false;
+            const dragEnd = dragEnds.get(this._canvasElement);
+            if (dragEnd !== undefined && event.detail > 0 && event.timeStamp - dragEnd < CLICK_DELAY_IN_MILLISECONDS) {
                 return;
             }
-            const callback = this._host.getCallback();
-            if (callback === null) {
+            if (!this._host.canReport()) {
                 return;
             }
             const position = this._getPositionOf(event);
@@ -240,31 +272,38 @@ class Seeking {
                 return;
             }
             event.preventDefault();
-            callback(position);
+            this._host.report(position);
         };
         this._onPointerDown = (event) => {
-            this._ignoresClick = false;
+            dragEnds.delete(this._canvasElement);
             if (event.button !== 0 || !event.isPrimary) {
                 return;
             }
-            if (this._host.getCallback() === null || this._getPositionOf(event) === null) {
+            if (!this._host.canReport() || this._getPositionOf(event) === null) {
                 return;
             }
-            this._press = { pointerId: event.pointerId, clientX: event.clientX, isDrag: false };
+            this._press = { pointerId: event.pointerId, clientX: event.clientX, state: 'pressed' };
             // the canvas gets the events of the pointer until it is released, also
             // when it leaves the canvas
             this._canvasElement.setPointerCapture(event.pointerId);
             this._canvasElement.ownerDocument.addEventListener('keydown', this._onKeyDownDuringPress, true);
+            // the document gets this event when the canvas is not in it any more
+            this._canvasElement.ownerDocument.addEventListener('lostpointercapture', this._onPointerCancel);
         };
         this._onPointerMove = (event) => {
             if (this._press === null || this._press.pointerId !== event.pointerId) {
                 return;
             }
-            if (Math.abs(event.clientX - this._press.clientX) >= DRAG_DISTANCE) {
-                this._press.isDrag = true;
+            if (event.type === 'pointermove' && event.buttons === 0) {
+                // it got released without telling the canvas
+                this._onPointerCancel(event);
+                return;
+            }
+            if (this._press.state === 'pressed' && Math.abs(event.clientX - this._press.clientX) >= DRAG_DISTANCE) {
+                this._press.state = 'dragging';
             }
             const position = this._getPositionOf(event);
-            if (this._press.isDrag && position !== null) {
+            if (this.isDragging() && position !== null) {
                 this._host.showPosition(position);
             }
         };
@@ -274,17 +313,20 @@ class Seeking {
             if (this._press === null || this._press.pointerId !== event.pointerId) {
                 return;
             }
-            const { isDrag } = this._press;
+            const { state } = this._press;
             this._endPress();
-            if (isDrag) {
-                this._ignoresClick = true;
-                this._host.getCallback()?.(this._host.getPosition());
+            if (state !== 'pressed') {
+                dragEnds.set(this._canvasElement, event.timeStamp);
+            }
+            if (state === 'dragging') {
+                this._host.report(this._host.getPosition());
             }
         };
         // the browser took over the pointer, for example to scroll the page
         this._onPointerCancel = (event) => {
             if (this._press !== null && this._press.pointerId === event.pointerId) {
-                this._cancelPress();
+                this._cancelDrag();
+                this._endPress();
             }
         };
         this._onKeyDownDuringPress = (event) => {
@@ -292,13 +334,11 @@ class Seeking {
                 // not for the page, it could close the dialog the waveform is in
                 event.preventDefault();
                 event.stopPropagation();
-                this._ignoresClick = true;
-                this._cancelPress();
+                this._cancelDrag();
             }
         };
         this._onKeyDown = (event) => {
-            const callback = this._host.getCallback();
-            if (callback === null || this.isDragging() || event.altKey || event.ctrlKey || event.metaKey) {
+            if (!this._host.canReport() || this.isDragging() || event.altKey || event.ctrlKey || event.metaKey) {
                 return;
             }
             const distance = this._getKeyDistance(event.key);
@@ -311,7 +351,7 @@ class Seeking {
             const position = Math.min(100, Math.max(0, previousPosition + distance));
             if (position !== previousPosition) {
                 this._host.showPosition(position);
-                callback(position);
+                this._host.report(position);
             }
         };
         this._canvasElement = canvasElement;
@@ -321,7 +361,7 @@ class Seeking {
         this._canvasElement.addEventListener('click', this._onClick);
     }
     isDragging() {
-        return this._press !== null && this._press.isDrag;
+        return this._press?.state === 'dragging';
     }
     setDragToSeek(isEnabled) {
         const canvasElement = this._canvasElement;
@@ -330,7 +370,6 @@ class Seeking {
             canvasElement.addEventListener('pointermove', this._onPointerMove);
             canvasElement.addEventListener('pointerup', this._onPointerUp);
             canvasElement.addEventListener('pointercancel', this._onPointerCancel);
-            canvasElement.addEventListener('lostpointercapture', this._onPointerCancel);
             // a horizontal touch drags the position, a vertical one still
             // scrolls the page
             this._dragChanges.setStyle('touch-action', 'pan-y');
@@ -343,8 +382,8 @@ class Seeking {
             canvasElement.removeEventListener('pointermove', this._onPointerMove);
             canvasElement.removeEventListener('pointerup', this._onPointerUp);
             canvasElement.removeEventListener('pointercancel', this._onPointerCancel);
-            canvasElement.removeEventListener('lostpointercapture', this._onPointerCancel);
             this._dragChanges.undo();
+            this._cancelDrag();
             this._endPress();
         }
     }
@@ -376,20 +415,26 @@ class Seeking {
     }
     stop() {
         this._canvasElement.removeEventListener('click', this._onClick);
+        // the drawing stays the way it is
+        this._endPress();
         this.setDragToSeek(false);
         this.setSlider(null);
     }
-    _cancelPress() {
-        this._endPress();
-        this._host.showPlayerPosition();
+    _cancelDrag() {
+        if (this._press !== null && this.isDragging()) {
+            this._press.state = 'cancelled';
+            this._host.showPlayerPosition();
+        }
     }
     _endPress() {
         this._press = null;
         this._canvasElement.ownerDocument.removeEventListener('keydown', this._onKeyDownDuringPress, true);
+        this._canvasElement.ownerDocument.removeEventListener('lostpointercapture', this._onPointerCancel);
     }
     // how far a key moves the position, null if it is not a key of a slider
     _getKeyDistance(key) {
-        const step = this._slider?.stepInPercent ?? DEFAULT_STEP_IN_PERCENT;
+        // javascript code can pass it as a string
+        const step = Number(this._slider?.stepInPercent ?? DEFAULT_STEP_IN_PERCENT);
         switch (key) {
             case 'ArrowRight':
             case 'ArrowUp':
@@ -473,11 +518,25 @@ function getGeometry(layout, dataPeaksAmount, availableWidth, pixelRatio) {
         },
     };
 }
+function getParent(element) {
+    // the parent of the first elements in a shadow root is its host
+    return element.parentElement ?? element.getRootNode().host ?? null;
+}
+// the element whose width the canvas can use: the closest one that has a width
+// of its own, null if there is none
+function getContainer(canvasElement) {
+    const view = canvasElement.ownerDocument.defaultView;
+    let container = getParent(canvasElement);
+    while (view !== null && container !== null && /^(inline|contents)$/.test(view.getComputedStyle(container).display)) {
+        container = getParent(container);
+    }
+    return container;
+}
 // the width inside of an element, 0 if it is not displayed
 function getContentWidth(element) {
-    const style = element.ownerDocument.defaultView.getComputedStyle(element);
+    const style = element.ownerDocument.defaultView?.getComputedStyle(element);
     // not a width in pixels, like auto: the element has no layout
-    if (!style.width.endsWith('px')) {
+    if (!style?.width.endsWith('px')) {
         return 0;
     }
     const width = parseFloat(style.width);
@@ -604,6 +663,11 @@ class Waveform {
         }
     }
     setCanvasElement(canvasElement) {
+        if (canvasElement !== undefined && canvasElement === this._canvasElement && !this._isDestroyed) {
+            // the same canvas again (it may have the focus): only paint it again
+            this._painted = null;
+            return;
+        }
         const canvas = new Canvas();
         // this throws if the element can not be used, the current canvas
         // element (if there is one) then stays
@@ -617,7 +681,8 @@ class Waveform {
         // nothing got painted on the new canvas yet
         this._painted = null;
         this._seeking = new Seeking(canvasElement, {
-            getCallback: () => { return this._waveClickCallback; },
+            canReport: () => { return this._waveClickCallback !== null; },
+            report: (positionInPercent) => { this._reportPosition(positionInPercent); },
             getPosition: () => { return this._position; },
             showPosition: (positionInPercent) => { this._showPosition(positionInPercent); },
             showPlayerPosition: () => { this._showPosition(this._range ?? 0); },
@@ -690,7 +755,8 @@ class Waveform {
         }
         // a range that is not a number is a range of 0: the progress of a song
         // is NaN as long as its duration is not known
-        this._range = range || 0;
+        // (javascript code can pass it as a string)
+        this._range = Number(range) || 0;
         if (force) {
             this._painted = null;
             this._colorReader.reset();
@@ -700,6 +766,14 @@ class Waveform {
         if (!this._seeking?.isDragging()) {
             this._showPosition(this._range);
         }
+    }
+    _reportPosition(positionInPercent) {
+        // from now on this is where the player is, it may be paused and not
+        // call draw()
+        if (this._range !== null) {
+            this._range = positionInPercent;
+        }
+        this._waveClickCallback(positionInPercent);
     }
     _showPosition(positionInPercent) {
         this._position = positionInPercent;
@@ -719,21 +793,24 @@ class Waveform {
         }
         let availableWidth = null;
         if (layout.fitContainer) {
-            if (canvasElement.parentElement === null) {
+            const container = getContainer(canvasElement);
+            if (container === null) {
                 console.warn('can not draw, the canvas element has no parent element to fit into');
                 return;
             }
-            availableWidth = getContentWidth(canvasElement.parentElement);
+            availableWidth = getContentWidth(container);
         }
-        const pixelRatio = canvasElement.ownerDocument.defaultView.devicePixelRatio;
+        const pixelRatio = canvasElement.ownerDocument.defaultView?.devicePixelRatio ?? 1;
         const geometry = getGeometry(layout, channels.top.length, availableWidth, pixelRatio);
         const { peaksAmount, canvasWidth, canvasHeight, ratio } = geometry;
         if (peaksAmount < 1) {
             // the container is not displayed (or too narrow). The canvas
             // already gets its height, the page must not move when the
             // container shows up
-            canvasElement.height = canvasHeight;
-            this._setDisplayedSize({ height: canvasHeight / ratio });
+            if (canvasElement.height !== Math.floor(canvasHeight)) {
+                canvasElement.height = canvasHeight;
+                this._setDisplayedSize({ height: canvasHeight / ratio });
+            }
             this._painted = null;
             return;
         }
@@ -753,10 +830,11 @@ class Waveform {
             opacity: layout.peakOpacityPercentage / 100,
         });
     }
-    // the canvas has more pixels than it is displayed with when it is sharp
+    // a sharp canvas has more pixels than it is displayed with, and css of the
+    // page (like a width of 100%) must not stretch a waveform that fits
     _setDisplayedSize(size) {
         const displayedSize = getDisplayedSize(this._canvasElement);
-        if (!this._waveLayoutOptions.sharp) {
+        if (!this._waveLayoutOptions.sharp && !this._waveLayoutOptions.fitContainer) {
             displayedSize.undo();
             return;
         }
@@ -780,14 +858,15 @@ class Waveform {
     }
     // starts (or stops) to watch what the waveform depends on
     _watchPage() {
-        if (this._isDestroyed) {
-            return;
-        }
         const layout = this._waveLayoutOptions;
         const canvasElement = this._canvasElement;
         const view = canvasElement.ownerDocument.defaultView;
+        // a document without a window never changes
+        if (this._isDestroyed || view === null) {
+            return;
+        }
         const paintAgain = () => { this._paint(); };
-        const container = layout.fitContainer ? canvasElement.parentElement : null;
+        const container = layout.fitContainer ? getContainer(canvasElement) : null;
         this._watch('size', container, (element) => { return watchSize(element, paintAgain); });
         this._watch('pixel ratio', layout.sharp ? view : null, (window) => { return watchPixelRatio(window, paintAgain); });
         const usesPageColors = Object.values(layout).some(dependsOnPage);

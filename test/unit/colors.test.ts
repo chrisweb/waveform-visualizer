@@ -238,6 +238,24 @@ test('colors: the end of a color transition around the canvas repaints', () => {
 
 })
 
+test('colors: a color transition around the shadow root of the canvas repaints', () => {
+
+    const { waveform, canvas, wrapper } = createWrappedWaveform({ peakTopFillStyle: 'currentColor' })
+    const host = document.createElement('div')
+
+    wrapper.appendChild(host)
+    host.attachShadow({ mode: 'open' }).appendChild(canvas)
+    canvas.style.color = '#0000ff'
+    waveform.draw()
+    canvas.style.color = '#ffff00'
+    wrapper.dispatchEvent(new page.Event('transitionend', { bubbles: true }))
+
+    assert.equal(pixel(canvas, peakColumn(0), 10), YELLOW)
+
+    waveform.destroy()
+
+})
+
 test('colors: nothing repaints before the first draw or after destroy', async () => {
 
     const { waveform, canvas, wrapper } = createWrappedWaveform({ peakTopFillStyle: 'currentColor' })
@@ -253,6 +271,8 @@ test('colors: nothing repaints before the first draw or after destroy', async ()
     wrapper.style.color = '#ffff00'
     document.documentElement.classList.toggle('dark')
     wrapper.dispatchEvent(new page.Event('transitionend', { bubbles: true }))
+    setViewport({ 'prefers-color-scheme': 'dark' })
+    setViewport()
     await nextTurn()
 
     assert.equal(pixel(canvas, peakColumn(0), 10), BLUE)

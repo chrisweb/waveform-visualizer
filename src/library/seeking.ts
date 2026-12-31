@@ -1,15 +1,24 @@
 import { ElementChanges } from './changes.js'
-import type { IWaveClickCallback, IWaveSliderOptions } from './options.js'
+import type { IWaveSliderOptions } from './options.js'
 
 // a press that moves less than this (in css pixels) is a click
 const DRAG_DISTANCE = 3
 
 const DEFAULT_STEP_IN_PERCENT = 5
 
+// the browser sends a click right after the release of a mouse button
+const CLICK_DELAY_IN_MILLISECONDS = 500
+
+// when a drag ended. This belongs to the canvas: the callback can lead to a new
+// waveform on the same canvas before the click arrives
+const dragEnds = new WeakMap<HTMLCanvasElement, number>()
+
 // what the waveform does for the user input
 export interface ISeekingHost {
-    // null: nobody wants to know, the input does nothing
-    getCallback: () => IWaveClickCallback | null;
+    // false: nobody wants to know the position, the input does nothing
+    canReport: () => boolean;
+    // tells the player to go to that position
+    report: (positionInPercent: number) => void;
     // the position in percent that is displayed
     getPosition: () => number;
     // displays another position
@@ -24,8 +33,7 @@ export class Seeking {
 
     protected _canvasElement: HTMLCanvasElement
     protected _host: ISeekingHost
-    protected _press: { pointerId: number, clientX: number, isDrag: boolean } | null = null
-    protected _ignoresClick = false
+    protected _press: { pointerId: number, clientX: number, state: 'pressed' | 'dragging' | 'cancelled' } | null = null
     protected _slider: IWaveSliderOptions | null = null
     protected _dragChanges: ElementChanges
     protected _sliderChanges: ElementChanges
@@ -43,7 +51,7 @@ export class Seeking {
 
     public isDragging(): boolean {
 
-        return this._press !== null && this._press.isDrag
+        return this._press?.state === 'dragging'
 
     }
 
@@ -57,7 +65,6 @@ export class Seeking {
             canvasElement.addEventListener('pointermove', this._onPointerMove)
             canvasElement.addEventListener('pointerup', this._onPointerUp)
             canvasElement.addEventListener('pointercancel', this._onPointerCancel)
-            canvasElement.addEventListener('lostpointercapture', this._onPointerCancel)
 
             // a horizontal touch drags the position, a vertical one still
             // scrolls the page
@@ -72,9 +79,9 @@ export class Seeking {
             canvasElement.removeEventListener('pointermove', this._onPointerMove)
             canvasElement.removeEventListener('pointerup', this._onPointerUp)
             canvasElement.removeEventListener('pointercancel', this._onPointerCancel)
-            canvasElement.removeEventListener('lostpointercapture', this._onPointerCancel)
 
             this._dragChanges.undo()
+            this._cancelDrag()
             this._endPress()
 
         }
@@ -124,6 +131,8 @@ export class Seeking {
 
         this._canvasElement.removeEventListener('click', this._onClick)
 
+        // the drawing stays the way it is
+        this._endPress()
         this.setDragToSeek(false)
         this.setSlider(null)
 
@@ -133,14 +142,13 @@ export class Seeking {
 
         // the click at the end of a drag, a click of a script or a screen
         // reader has no detail
-        if (this._ignoresClick && event.detail > 0) {
-            this._ignoresClick = false
+        const dragEnd = dragEnds.get(this._canvasElement)
+
+        if (dragEnd !== undefined && event.detail > 0 && event.timeStamp - dragEnd < CLICK_DELAY_IN_MILLISECONDS) {
             return
         }
 
-        const callback = this._host.getCallback()
-
-        if (callback === null) {
+        if (!this._host.canReport()) {
             return
         }
 
@@ -152,28 +160,30 @@ export class Seeking {
 
         event.preventDefault()
 
-        callback(position)
+        this._host.report(position)
 
     }
 
     protected _onPointerDown = (event: PointerEvent): void => {
 
-        this._ignoresClick = false
+        dragEnds.delete(this._canvasElement)
 
         if (event.button !== 0 || !event.isPrimary) {
             return
         }
 
-        if (this._host.getCallback() === null || this._getPositionOf(event) === null) {
+        if (!this._host.canReport() || this._getPositionOf(event) === null) {
             return
         }
 
-        this._press = { pointerId: event.pointerId, clientX: event.clientX, isDrag: false }
+        this._press = { pointerId: event.pointerId, clientX: event.clientX, state: 'pressed' }
 
         // the canvas gets the events of the pointer until it is released, also
         // when it leaves the canvas
         this._canvasElement.setPointerCapture(event.pointerId)
         this._canvasElement.ownerDocument.addEventListener('keydown', this._onKeyDownDuringPress, true)
+        // the document gets this event when the canvas is not in it any more
+        this._canvasElement.ownerDocument.addEventListener('lostpointercapture', this._onPointerCancel)
 
     }
 
@@ -183,13 +193,19 @@ export class Seeking {
             return
         }
 
-        if (Math.abs(event.clientX - this._press.clientX) >= DRAG_DISTANCE) {
-            this._press.isDrag = true
+        if (event.type === 'pointermove' && event.buttons === 0) {
+            // it got released without telling the canvas
+            this._onPointerCancel(event)
+            return
+        }
+
+        if (this._press.state === 'pressed' && Math.abs(event.clientX - this._press.clientX) >= DRAG_DISTANCE) {
+            this._press.state = 'dragging'
         }
 
         const position = this._getPositionOf(event)
 
-        if (this._press.isDrag && position !== null) {
+        if (this.isDragging() && position !== null) {
             this._host.showPosition(position)
         }
 
@@ -204,13 +220,16 @@ export class Seeking {
             return
         }
 
-        const { isDrag } = this._press
+        const { state } = this._press
 
         this._endPress()
 
-        if (isDrag) {
-            this._ignoresClick = true
-            this._host.getCallback()?.(this._host.getPosition())
+        if (state !== 'pressed') {
+            dragEnds.set(this._canvasElement, event.timeStamp)
+        }
+
+        if (state === 'dragging') {
+            this._host.report(this._host.getPosition())
         }
 
     }
@@ -219,7 +238,8 @@ export class Seeking {
     protected _onPointerCancel = (event: PointerEvent): void => {
 
         if (this._press !== null && this._press.pointerId === event.pointerId) {
-            this._cancelPress()
+            this._cancelDrag()
+            this._endPress()
         }
 
     }
@@ -230,16 +250,17 @@ export class Seeking {
             // not for the page, it could close the dialog the waveform is in
             event.preventDefault()
             event.stopPropagation()
-            this._ignoresClick = true
-            this._cancelPress()
+            this._cancelDrag()
         }
 
     }
 
-    protected _cancelPress(): void {
+    protected _cancelDrag(): void {
 
-        this._endPress()
-        this._host.showPlayerPosition()
+        if (this._press !== null && this.isDragging()) {
+            this._press.state = 'cancelled'
+            this._host.showPlayerPosition()
+        }
 
     }
 
@@ -247,14 +268,13 @@ export class Seeking {
 
         this._press = null
         this._canvasElement.ownerDocument.removeEventListener('keydown', this._onKeyDownDuringPress, true)
+        this._canvasElement.ownerDocument.removeEventListener('lostpointercapture', this._onPointerCancel)
 
     }
 
     protected _onKeyDown = (event: KeyboardEvent): void => {
 
-        const callback = this._host.getCallback()
-
-        if (callback === null || this.isDragging() || event.altKey || event.ctrlKey || event.metaKey) {
+        if (!this._host.canReport() || this.isDragging() || event.altKey || event.ctrlKey || event.metaKey) {
             return
         }
 
@@ -272,7 +292,7 @@ export class Seeking {
 
         if (position !== previousPosition) {
             this._host.showPosition(position)
-            callback(position)
+            this._host.report(position)
         }
 
     }
@@ -280,7 +300,8 @@ export class Seeking {
     // how far a key moves the position, null if it is not a key of a slider
     protected _getKeyDistance(key: string): number | null {
 
-        const step = this._slider?.stepInPercent ?? DEFAULT_STEP_IN_PERCENT
+        // javascript code can pass it as a string
+        const step = Number(this._slider?.stepInPercent ?? DEFAULT_STEP_IN_PERCENT)
 
         switch (key) {
             case 'ArrowRight':
