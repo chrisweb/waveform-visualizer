@@ -1,6 +1,6 @@
 [![waveform-visualizer npm version](https://img.shields.io/npm/v/waveform-visualizer.svg?style=flat)](https://www.npmjs.com/package/waveform-visualizer)
 [![waveform-visualizer minified size](https://img.shields.io/bundlephobia/min/waveform-visualizer?style=flat)](https://www.npmjs.com/package/waveform-visualizer)
-[![waveform-visualizer license](https://img.shields.io/github/license/chrisweb/waveform-visualizer)](https://github.com/chrisweb/waveform-visualizer/blob/master/LICENSE)
+[![waveform-visualizer license](https://img.shields.io/github/license/chrisweb/waveform-visualizer)](https://github.com/chrisweb/waveform-visualizer/blob/main/LICENSE)
 
 # waveform-visualizer
 
@@ -15,6 +15,12 @@ Waveform created using data that got generated using the [waveform data generato
 if you want to use the waveform visualizer in your own project you can install it from npm using the following command:
 
 `npm i waveform-visualizer`
+
+to test the beta of the next version (when there is one, check out the [releases page](https://github.com/chrisweb/waveform-visualizer/releases)), install it using the beta tag:
+
+`npm i waveform-visualizer@beta`
+
+Note: the package is an ES module, it has no dependencies and its typescript types are included
 
 ## examples
 
@@ -35,7 +41,7 @@ import { Waveform } from 'waveform-visualizer'
 if you are using typescript, which is what I will do now for the rest of this example, also import the interfaces so that we have typed options objects (for the core and the layout options), like so:
 
 ```ts
-import { Waveform, IWaveLayoutOptions, IWaveCoreOptions, IWaveClickCallback } from 'waveform-visualizer'
+import { Waveform, type IWaveLayoutOptions, type IWaveCoreOptions, type IWaveClickCallback } from 'waveform-visualizer'
 ```
 
 next create a layout options object, to tweak the look of the waveform a bit:
@@ -44,7 +50,7 @@ next create a layout options object, to tweak the look of the waveform a bit:
 const waveLayoutOptions: IWaveLayoutOptions = {
     waveTopPercentage: 50,
     peakTopFillStyle: 'deepskyblue',
-    peakBottomFillStyle: 'dodgerblue ',
+    peakBottomFillStyle: 'dodgerblue',
 }
 ```
 
@@ -52,15 +58,15 @@ Note: a **fill style** can be a css color name (which is what we use here) or a 
 
 All layout options are optional, at this point we are only setting 3 options:
 
-* the first one is called "waveTopPercentage" and is used to the tell the waveform where the middle is, if you set it to 50 like in this example, then the top of the waveform will be 50% and the bottom 50% too, meaning the top peaks will be a mirror image of the bottom peaks
+* the first one is called "waveTopPercentage" and is used to tell the waveform where the middle is, if you set it to 50 like in this example, then the top of the waveform will be 50% and the bottom 50% too, meaning the top peaks will be a mirror image of the bottom peaks
 * next we set **peakTopFillStyle** to deepskyblue, because we just set the waveTopPercentage to 50% the top half of the waveform peaks will use the **deepskyblue**
-* finally we **peakBottomFillStyle** to **dodgerblue** meaning the bottom half peaks will be another color (of course if you prefer you can also use the same color twice for the bottom as well as the top peaks)
+* finally we set **peakBottomFillStyle** to **dodgerblue** meaning the bottom half peaks will be another color (of course if you prefer you can also use the same color twice for the bottom as well as the top peaks)
 
 using these 3 options this is the result you will get:
 
 ![audio waveform visualizer output: waveform image](./docs/images/waveform_example_50.png)
 
-if you prefer a wave which only displays the top peaks then set the value for **waveTopPercentage** to 100, the result look like this:
+if you prefer a wave which only displays the top peaks then set the value for **waveTopPercentage** to 100, the result looks like this:
 
 ![audio waveform visualizer output: waveform image](./docs/images/waveform_example_100.png)
 
@@ -79,27 +85,26 @@ Note 2: If you want to see an example of how to use gradient fill styles, check 
 next we will create a **click callback** function, this callback will get triggered by the waveform every time a user clicks on the waveform, it will accept a parameter called **clickHorizontalPositionInPercent** which is the horizontal position (in percent) of the waveform based on the mouse position, this means that if the user clicks exactly in the middle of the waveform then this value will be 50%, based on that information you can then tell your audio (sound) player to seek (move) to that position of the song:
 
 ```ts
-const waveformClickCallback = (clickHorizontalPositionInPercent: number): void => {
+const waveformClickCallback: IWaveClickCallback = (clickHorizontalPositionInPercent) => {
 
     console.log('waveformClickCallback: ', clickHorizontalPositionInPercent)
 
-    // tell the audio player to move to 50% of the sound
+    // tell your audio player to move to that position of the sound
 
 }
 ```
 
-Next create a core options object and we will add 4 options:
+Next create a core options object and we will add 3 options:
 
-* the out layout options object
+* our layout options object
 * the data for the waveform peaks
 * our click callback function
-* the ID of the canvas element
 
 ```ts
 const waveCoreOptions: IWaveCoreOptions = {
     layout: waveLayoutOptions,
     data: [10,16,14,15,17,15,17,18,24,23,21,40,64,66,66,63,68,70,68,70,71,69,68,66,66,67,71,30,29,29,30,67,59,59,69,67,60,64,66,69,64,64,70,66,58,61,36,31,31,31,37,35,31,31,35,36,38,34,36,33,31,50,71,68,55,69,69,62,60,78,59,92,100,98,78,65,63,72,71,68,66,65,65,61,63,62,65,65,66,69,64,70,46,28,29,23,62,64,57,64,70,71,56,61,67,69,62,70,66,58,61,47,33,35,33,33,34,32,32,66,69,57,55,85,78,59,66,65,58,81,86,81,78,61,68,73,57,55,74,84,70,53,75,62,68,72,72,80,66,66,37,30,24,23,67,62,58,66,67,60,58,64,67,65,64,70,66,57,63,68,70,58,61,68,64,59,64,62,73,63,71,71,61,57,47,20,21,20,21,22,22,21,22,25,25,29,25,24,19,21],
-    waveformClickCallback: onWaveClickHandler,
+    waveformClickCallback: waveformClickCallback,
 }
 ```
 
@@ -120,22 +125,27 @@ Now we need to create an HTML canvas element to display the waveform, open your 
 then back into our javascript code, get the canvas element and then pass it to the waveform using the **setCanvasElement** method:
 
 ```ts
-const canvasElement = document.getElementById(visualizerOptions.canvasElementId) as HTMLCanvasElement
+const canvasElement = document.getElementById('waveformCanvas') as HTMLCanvasElement
 
-waveform.setCanvasElement(canvasRef.current)
+waveform.setCanvasElement(canvasElement)
 ```
+
+Note: you don't need to set a width or a height for the canvas element, the waveform sets both every time it draws: the height is the **waveHeightInPixel** layout option and the width depends on the amount of peaks, their width and the width of the space between them (see the [layout options chapter](#layout-options)). If the waveform should have another size on your page, for example the full width of its container, scale the canvas element using CSS (for example `width: 100%`), it then gets stretched like an image would, the click position still gets reported correctly
 
 Note: all the options can be set when creating the waveform instance or like above using setters, there are also getters for each option in case you want to read an option and know what value is currently set, for a full list of all setters and getters check out the [waveform methods chapter](#waveform-methods)
 
 If you are not using vanilla javascript but React, then I recommend to use React Hook called [useRef](https://react.dev/reference/react/useRef) instead:
 
-```ts
-const canvasRef = useRef<HTMLCanvasElement>()
+```tsx
+const canvasRef = useRef<HTMLCanvasElement>(null)
 
-waveform.setCanvasElement(canvasRef.current)
+// later, in an effect (the canvas element exists once the component got mounted)
+if (canvasRef.current !== null) {
+    waveform.setCanvasElement(canvasRef.current)
+}
 ```
 
-Note: for a full react example check out the next chapter [](#react-component-example)
+Note: for a full react example check out the next chapter: [React component example](#react-component-example)
 
 Final step, we need to tell the waveform to perform the initial draw so that something gets painted inside of our canvas element, like so:
 
@@ -143,20 +153,23 @@ Final step, we need to tell the waveform to perform the initial draw so that som
 waveform.draw()
 ```
 
-The draw function has an optional parameter called **range**, the range must be a number between 0 and 100, it tells the waveform at what position your sound (song) currently it, if you have a player and that player allows you to set a callback function when the sound (song) is playing, then you should call the draw function again every time that playing progress callback gets triggered, like so:
+The draw function has an optional parameter called **range**, the range must be a number between 0 and 100, it tells the waveform at what position your sound (song) currently is, if you have a player and that player allows you to set a callback function when the sound (song) is playing, then you should call the draw function again every time that playing progress callback gets triggered, like so:
 
 ```ts
-const playerPlayingProgressCallback = (progressInPercent) => {
+const playerPlayingProgressCallback = (progressInPercent: number): void => {
     waveform.draw(progressInPercent)
 }
 ```
 
 To see an example of what it looks like when the range gets modified, check out the animated gif on top of this README or install the example from this repository, which uses an audio player that redraws the waveform element every time its progress callback gets triggered: [simple waveform and audio player example](/examples/simple-waveform/README.md)
 
-If you want to replace the current waveform display with another waveform because your audio player got told to play the next song, then you don't need to create another waveform, just replace the wave peaks from the previous song with the peaks of the current song,like so:
+If you want to replace the current waveform display with another waveform because your audio player got told to play the next song, then you don't need to create another waveform, just replace the wave peaks from the previous song with the peaks of the current song, like so:
 
 ```ts
-waveform.setWaveData(peaksArray)
+const peaksOfTheNextSong = [34, 35, 35, 59, 62, 82, 77, 96, 95, 96]
+
+waveform.setWaveData(peaksOfTheNextSong)
+waveform.draw()
 ```
 
 ### React component example
@@ -165,34 +178,34 @@ Note: This code does the exact same thing as the previous example but uses React
 
 React component example to create a waveform:
 
-```ts
+```tsx
 import { useRef, useCallback, useEffect } from 'react'
-import { Waveform, IWaveLayoutOptions, IWaveCoreOptions } from 'waveform-visualizer'
+import { Waveform, type IWaveLayoutOptions, type IWaveCoreOptions } from 'waveform-visualizer'
 
 const WaveformComponent = () => {
 
-    const canvasRef = useRef<HTMLCanvasElement>()
+    const canvasRef = useRef<HTMLCanvasElement>(null)
     const waveformRef = useRef<Waveform | null>(null)
 
     const onWaveClickHandler = useCallback((clickHorizontalPositionInPercent: number): void => {
 
         console.log('waveformClickCallback: ', clickHorizontalPositionInPercent)
 
-        // tell your audio player to move to 50% of the sound
+        // tell your audio player to move to that position of the sound
         // if you need an audio player checkout my other project:
         // https://github.com/chrisweb/web-audio-api-player
         //playerRef.current.goToPosition(clickHorizontalPositionInPercent)
 
     }, [])
 
-    // here is some pseudo code to show you what to when another sound (song) gets played
+    // here is some pseudo code to show you what to do when another sound (song) gets played
     // we replace the wave data (peaks) of the previous song with the data for the current song
     //playerRef.current.onPlayCallback((sound) => {
     //    const peaksArray = sound.waveData
     //    waveformRef.current.setWaveData(peaksArray)
     //})
 
-    // and here is some pseudo code to show you have to change the range display
+    // and here is some pseudo code to show you how to change the range display
     // when your player is playing a sound (song)
     // the range value is the playing progress in percent, so a value between 0 and 100
     //playerRef.current.onPlayingCallback((progressInPercent) => {
@@ -201,10 +214,15 @@ const WaveformComponent = () => {
 
     const initializeWaveform = useCallback(() => {
 
+        if (canvasRef.current === null) {
+            // the canvas element does not exist (yet)
+            return
+        }
+
         const waveLayoutOptions: IWaveLayoutOptions = {
             waveTopPercentage: 50,
             peakTopFillStyle: 'deepskyblue',
-            peakBottomFillStyle: 'dodgerblue ',
+            peakBottomFillStyle: 'dodgerblue',
         }
 
         const waveCoreOptions: IWaveCoreOptions = {
@@ -230,16 +248,17 @@ const WaveformComponent = () => {
                 // on component umount, destroy the waveform
                 // the waveform will remove the click event listener
                 waveformRef.current.destroy()
+                waveformRef.current = null
             }
         }
     }, [initializeWaveform])
 
     return (
         <div className="audioWaveForm">
-            <canvas ref={canvasRef} width="200px" height="60px" />
+            <canvas ref={canvasRef} />
         </div>
     )
-})
+}
 
 export default WaveformComponent
 ```
@@ -263,7 +282,7 @@ export default WaveformComponent
 * peakTopProgressFillStyle: [string (hex, rgb(a) or css color name) | CanvasGradient | CanvasPattern] (default: '#ffd319') the color used for the top peaks that are inside of the range
 * peakBottomProgressFillStyle: [string (hex, rgb(a) or css color name) | CanvasGradient | CanvasPattern] (default: '#ff901f') the color used for the bottom peaks that are inside of the range
 
-Note: every *FillStyle option accepts as value any [CSS color](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value) (so any color string like 'transparent' or 'blue', any hex color like '#000' (hex for black is the default value) or an rgb(a) color like 'rgb(255,255,255)' or 'rgba(0,0,0,0.8)'), a [canvas gradient](https://developer.mozilla.org/en-US/docs/Web/API/CanvasGradient), or a [canvas pattern](https://developer.mozilla.org/en-US/docs/Web/API/CanvasPattern), read more: [MDN: canvas fillStyle property](https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/fillStyle)
+Note: every *FillStyle option accepts as value any [CSS color](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value) (so any color string like 'transparent' or 'blue', any hex color like '#000' or an rgb(a) color like 'rgb(255,255,255)' or 'rgba(0,0,0,0.8)'), a [canvas gradient](https://developer.mozilla.org/en-US/docs/Web/API/CanvasGradient), or a [canvas pattern](https://developer.mozilla.org/en-US/docs/Web/API/CanvasPattern), read more: [MDN: canvas fillStyle property](https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/fillStyle)
 
 Note: there is no option for the width of a waveform, the width will be determined by the amount of peaks values are in your data array, the width you set for the peaks and the width for the space between each peak: 
 
