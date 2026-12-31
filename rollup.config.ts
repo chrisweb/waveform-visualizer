@@ -18,6 +18,9 @@ export default {
                 declaration: true,
                 declarationDir: './dist',
                 sourceMap: true,
+                // the source map contains the source code, the src folder is
+                // not part of the published package
+                inlineSources: true,
                 // the library runs in browsers: it must compile without the Node.js types
                 types: []
             },

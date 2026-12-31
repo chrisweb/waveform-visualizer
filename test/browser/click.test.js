@@ -101,6 +101,15 @@ for (const browserName of browserNames()) {
             assert.deepEqual(errors, [])
         })
 
+        test('a click triggered by a script reports a position between 0 and 100', async () => {
+            const { page, errors } = await openPage(browser)
+            await addClickableWaveform(page)
+            // such a click has the position 0 in the page, the canvas starts further right (the margin of the page)
+            await evaluateInPage(page, () => { document.getElementById('c').click() })
+            assert.deepEqual(await positions(page), [0])
+            assert.deepEqual(errors, [])
+        })
+
         test('without a click callback a click causes no error', async () => {
             const { page, errors } = await openPage(browser)
             await evaluateInPage(page, async () => {

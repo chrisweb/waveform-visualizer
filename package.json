@@ -27,12 +27,14 @@
     "example": "examples"
   },
   "scripts": {
+    "prebuild": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "build": "rollup --config rollup.config.ts --configPlugin typescript --configImportAttributesKey with",
     "watch": "npm run build -- --watch",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "lint-fix": "eslint . --fix",
     "test": "npm run build && npm run typecheck && npm run test-coverage",
+    "pretest-build": "node -e \"require('node:fs').rmSync('.test-build', { recursive: true, force: true })\"",
     "test-build": "tsc -p tsconfig.test.json",
     "test-unit": "npm run test-build && node --test \".test-build/test/unit/*.test.js\"",
     "test-coverage": "npm run test-build && c8 node --test \".test-build/test/unit/*.test.js\"",

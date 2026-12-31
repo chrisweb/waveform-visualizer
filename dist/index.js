@@ -1,6 +1,7 @@
 class Canvas {
     getContext(element) {
-        if (element === null) {
+        // undefined: for example a react ref that was created without a value
+        if (element === null || element === undefined) {
             throw new Error('No element to get context from');
         }
         const canvasContext = element.getContext('2d');
@@ -18,6 +19,8 @@ class Waveform {
         // options of one waveform must not change the others (or the defaults)
         this._waveLayoutOptions = { ...Waveform.layoutOptions };
         this._latestRange = null;
+        // the layout options of the latest drawing
+        this._latestLayoutOptions = {};
         this._waveClickCallback = null;
         this._boundCanvasElementClick = null;
         if (waveCoreOptions !== undefined) {
@@ -56,15 +59,15 @@ class Waveform {
         // reset the _latestRange to allow a new
         // draw even if the range did not change
         this._latestRange = null;
-        this._waveData = data;
+        // no data (for example a song that has no peaks) is the same as empty data
+        this._waveData = data ?? [];
     }
     getWaveData() {
         return this._waveData;
     }
     setLayoutOptions(layout) {
-        // reset the _latestRange, the next draw has to show
-        // the new layout even if the range did not change
-        this._latestRange = null;
+        // the next draw compares the options with the ones of the latest
+        // drawing, and repaints if at least one of them is different
         Object.assign(this._waveLayoutOptions, layout);
     }
     getLayoutOptions() {
@@ -108,12 +111,21 @@ class Waveform {
         event.preventDefault();
         const canvasHorizontalPositionInPixel = this._getMouseHorizontalPosition(event);
         const clickHorizontalPositionInPercent = (canvasHorizontalPositionInPixel / displayedWidthInPixel) * 100;
-        this._waveClickCallback(clickHorizontalPositionInPercent);
+        // the position can be outside of the canvas: a click triggered by a
+        // script has the position 0 in the page, and the edges of the canvas
+        // can be between two pixels
+        this._waveClickCallback(Math.min(100, Math.max(0, clickHorizontalPositionInPercent)));
     }
     _getMouseHorizontalPosition(event) {
         const boundingClientRectangle = this._canvasElement.getBoundingClientRect();
         const position = event.clientX - boundingClientRectangle.left;
         return position;
+    }
+    _didLayoutChange() {
+        const optionNames = Object.keys(this._waveLayoutOptions);
+        return optionNames.some((optionName) => {
+            return this._waveLayoutOptions[optionName] !== this._latestLayoutOptions[optionName];
+        });
     }
     /**
      *
@@ -142,13 +154,16 @@ class Waveform {
         // minus one
         const canvasWidth = (peaksLength * this._waveLayoutOptions.peakWidthInPixel) + ((peaksLength - 1) * this._waveLayoutOptions.spaceWidthInPixel);
         const peaksPercentage = peaksLength / 100;
-        const peaksRange = Math.round(range * peaksPercentage);
-        // if the range did not change since last draw don't redraw
-        // except if force is true
-        if (peaksRange === this._latestRange && !force) {
+        // a range that is not a number is a range of 0: the progress of a song
+        // is NaN as long as its duration is not known
+        const peaksRange = Math.round(range * peaksPercentage) || 0;
+        // if the range and the layout did not change since last draw don't
+        // redraw except if force is true
+        if (peaksRange === this._latestRange && !this._didLayoutChange() && !force) {
             return;
         }
         this._latestRange = peaksRange;
+        this._latestLayoutOptions = { ...this._waveLayoutOptions };
         const canvasHeight = this._waveLayoutOptions.waveHeightInPixel;
         // canvas dimensions
         this._canvasElement.height = canvasHeight;

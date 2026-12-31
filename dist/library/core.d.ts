@@ -25,6 +25,7 @@ export declare class Waveform {
     protected _waveData: number[];
     protected _waveLayoutOptions: IWaveLayoutOptions;
     protected _latestRange: number | null;
+    protected _latestLayoutOptions: IWaveLayoutOptions;
     protected _waveClickCallback: IWaveClickCallback | null;
     protected _boundCanvasElementClick: ((event: MouseEvent) => void) | null;
     constructor(waveCoreOptions?: IWaveCoreOptions);
@@ -40,6 +41,7 @@ export declare class Waveform {
     protected _removeClickWaveListener(): void;
     protected _canvasElementClick(event: MouseEvent): void;
     protected _getMouseHorizontalPosition(event: MouseEvent): number;
+    protected _didLayoutChange(): boolean;
     /**
      *
      * @param range

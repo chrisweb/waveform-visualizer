@@ -2,7 +2,8 @@ export class Canvas {
 
     public getContext(element: HTMLCanvasElement): CanvasRenderingContext2D {
 
-        if (element === null) {
+        // undefined: for example a react ref that was created without a value
+        if (element === null || element === undefined) {
             throw new Error('No element to get context from')
         }
 

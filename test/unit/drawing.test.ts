@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Waveform } from '../../src/index.js'
-import { createCanvas, createWaveform, pixel, peakColumn, clearCanvas, captureWarnings, RED, GREEN, BLUE, YELLOW, BLACK, CLEAR } from './helpers.js'
+import { createCanvas, createWaveform, pixel, peakColumn, clearCanvas, captureWarnings, LAYOUT, RED, GREEN, BLUE, YELLOW, BLACK, CLEAR } from './helpers.js'
 
 // four peaks: a full one, a half one, an empty one, a full one
 const DATA = [100, 50, 0, 100]
@@ -439,5 +439,94 @@ test('drawing: the range gets rounded to the nearest number of peaks', () => {
 
     assert.equal(pixel(canvas, peakColumn(0), 10), BLUE)
     assert.equal(pixel(canvas, peakColumn(1), 10), RED)
+
+})
+
+test('drawing: a range that is not a number is drawn like a range of 0', () => {
+
+    const { waveform, canvas } = createWaveform(DATA)
+
+    // the progress of a song whose duration is not known yet: 0 / NaN * 100
+    const warnings = captureWarnings(() => {
+        waveform.draw(NaN)
+    })
+
+    assert.deepEqual(warnings, [])
+    assert.equal(canvas.width, 11)
+    assert.equal(pixel(canvas, peakColumn(0), 10), RED)
+
+})
+
+test('drawing: a range that is not a number does not repaint on every call', () => {
+
+    const { waveform, canvas } = createWaveform(DATA)
+
+    waveform.draw(NaN)
+    clearCanvas(canvas)
+    waveform.draw(NaN)
+
+    assert.equal(pixel(canvas, peakColumn(0), 10), CLEAR)
+
+})
+
+test('drawing: layout options that did not change do not repaint', () => {
+
+    const { waveform, canvas } = createWaveform(DATA)
+
+    waveform.draw(0)
+    clearCanvas(canvas)
+    waveform.setLayoutOptions({ ...LAYOUT })
+    waveform.draw(0)
+
+    assert.equal(pixel(canvas, peakColumn(0), 10), CLEAR)
+
+})
+
+test('drawing: one changed layout option among unchanged ones repaints', () => {
+
+    const { waveform, canvas } = createWaveform(DATA)
+
+    waveform.draw(0)
+    waveform.setLayoutOptions({ ...LAYOUT, peakBottomFillStyle: '#0000ff' })
+    waveform.draw(0)
+
+    assert.equal(pixel(canvas, peakColumn(0), 90), BLUE)
+
+})
+
+test('drawing: a layout object that got changed and passed again repaints', () => {
+
+    const { waveform, canvas } = createWaveform(DATA)
+
+    waveform.draw(0)
+
+    // the options are typed as readonly, javascript code can change them
+    const layout = waveform.getLayoutOptions() as { peakTopFillStyle: string }
+
+    layout.peakTopFillStyle = '#0000ff'
+    waveform.setLayoutOptions(layout)
+    waveform.draw(0)
+
+    assert.equal(pixel(canvas, peakColumn(0), 10), BLUE)
+
+})
+
+test('drawing: missing wave data warns like empty wave data', () => {
+
+    for (const missing of [null, undefined]) {
+
+        const { waveform } = createWaveform(DATA)
+
+        // a song that has no peaks
+        waveform.setWaveData(missing as unknown as number[])
+
+        const warnings = captureWarnings(() => {
+            waveform.draw()
+        })
+
+        assert.deepEqual(warnings, ['can not draw, peaks array (waveData) is empty'])
+        assert.deepEqual(waveform.getWaveData(), [])
+
+    }
 
 })
