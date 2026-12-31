@@ -45,6 +45,7 @@ jobs:
       - name: Install the Playwright browsers
         run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test-browser
+      - run: npm run test-demo
       - run: npm run example-install
       # the example plays audio, its test only uses chromium
       - run: npm run test-example
