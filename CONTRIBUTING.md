@@ -2,90 +2,126 @@
 
 ## contributing (help / PRs appreciated 😊)
 
-you should first open a ticket and explain what fix or improvement you want to provide on the [github issues page](https://github.com/chrisweb/waveform-visualizer/issues) of this project (remember the github ticket number you will need it for the commit message later on)
+please first open a ticket on the [github issues page](https://github.com/chrisweb/waveform-visualizer/issues) of this project and explain what fix or improvement you want to provide (remember the github ticket number, you will need it for the commit message later on). For a bug, add the options and some of the peaks you used, and the browser you saw it in
 
-go the [github page of this project](https://github.com/chrisweb/waveform-visualizer) and hit the fork button  
+go to the [github page of this project](https://github.com/chrisweb/waveform-visualizer) and hit the fork button, then clone your fork:
 
-follow the instructions in the section ["development: build"](#development-build), but instead of cloning this projects repository, clone your own fork of the project  
+```shell
+git clone https://github.com/YOUR_GITHUB_USER/waveform-visualizer.git
+```
 
-`git clone git@github.com:YOUR_USERNAME/waveform-visualizer.git`
+the work on the next version happens in the `beta` branch, start your changes from there:
 
-when you are done coding, run the linting (`npm run lint`) and the tests (`npm test` and `npm run test-browser`, see ["development: tests"](#development-tests)), then commit your local changes (if your commit is related to a ticket start your commit message with the "#TICKER_NUMBER", this will "link" the commit to the ticket)  
+```shell
+git checkout beta
+```
 
-`git commit -m "#TICKER_NUMBER commit message"`
+when you are done coding, build, run the tests and the linting (see below), then commit your changes (if your commit is related to a ticket, start your commit message with "#TICKET_NUMBER", this will "link" the commit to the ticket)
 
-now open your forks github URL in your browser and hit the pull request button
+```shell
+git commit -m "#TICKET_NUMBER commit message"
+```
+
+now open the github page of your fork and hit the pull request button, the pull request goes into the `beta` branch (`main` only gets the stable releases). The CI runs the lint and all the tests of your pull request
+
+## the goal of this project
+
+this library draws a list of peaks on a canvas, and tells the page where somebody clicked. It does not play audio (see [web-audio-api-player](https://github.com/chrisweb/web-audio-api-player)) and does not compute the peaks (see [waveform-data-generator](https://github.com/chrisweb/waveform-data-generator))
+
+* it has no runtime dependencies, and it should stay that way
+* new features are off by default, an update should not change how the waveforms of existing projects look
+* it has to work in older browsers, for example Safari on iOS 16: its canvas can not read every color that its css can
+* the [README](README.md) is the documentation, if you add or change an option or a method, then update its tables
+
+## development: setup
+
+install a current version of [Node.js](https://nodejs.org), the CI tests Node.js 22, 24 and 26 (the tests need at least 22.22)
+
+install the dependencies:
+
+```shell
+npm ci
+```
 
 ## development: build
 
-install the latest nodejs (if you haven't already) [nodejs](https://nodejs.org)  
+```shell
+npm run build
+```
 
-install or update to the latest git version [git scm downloads](https://git-scm.com/downloads) (During installation at the step "choosing the default editor used by Git", if like me you are using visual studio code you might want to chose the new option "use visual studio code as Git's default editor") (also if like me you are on windows, at the step "adjusting your PATH environment", ensure the second radio button option is selected "git from the line and also from 3rd-party software" to ensure git is added to the windows PATH, which will allow you to use git with any command line tool like windows powershell for example)  
+the build (the `dist` folder) is part of the repository: when you change the source code (`src/`), rebuild it and commit it together with your changes, the CI checks that `dist` matches the source
 
-git clone this repository to get a local copy  
+to rebuild it every time you save a file:
 
-`git clone git@github.com:chrisweb/waveform-visualizer.git`
-
-open your favorite command line tool and go to the root directory of this repository  
-
-update npm to latest version  
-
-`npm install npm@latest -g`
-
-install the dependencies  
-
-`npm i`
-
-to build the distributions, use the following command:  
-
-`npm run build`
-
-Note: the build (the `dist` folder) is part of the repository, when you change the source code, rebuild it and commit it together with your changes
-
-## development: watch
-
-in development you can use watch to have the build getting rebuild every time you edit code / save one of the typescript files  
-
-`npm run watch`
+```shell
+npm run watch
+```
 
 ## development: linting
 
-to lint the code (the waveform visualizer, the tests and the examples)  
+```shell
+npm run lint
+```
 
-`npm run lint`
+it checks the source, the tests and the examples, warnings fail it too (`npm run lint-fix` fixes what it can)
 
 ## development: tests
 
-to build the waveform visualizer, type check it and run the unit tests (they run in nodejs, on a real canvas, and fail if the code coverage is below 100%):  
+```shell
+npm test
+```
 
-`npm test`
+it builds the library, checks the types, and runs the unit tests (in Node.js, on a real canvas) with the coverage, which has to be 100%
 
-the browser tests use the build of the waveform visualizer in real browsers, using [Playwright](https://playwright.dev), install the browsers once:  
+* a bug fix comes with a test that fails without the fix
+* the tests check what a user can see (pixels, sizes, callbacks), not which canvas methods got called
 
-`npx playwright install chromium firefox webkit`
+to run a single unit test, use its name:
 
-then run the browser tests (in chromium), after a change of the source code run `npm run build` first:  
+```shell
+npm run test-build
+node --test --test-name-pattern="a peak of 0 paints nothing" ".test-build/test/unit/*.test.js"
+```
 
-`npm run test-browser`
+### the browser tests
 
-to run the browser tests in other browsers, set **PLAYWRIGHT_BROWSERS** to a comma separated list of browsers (chromium, firefox, webkit), for example in a bash shell:  
+they use the build in real browsers, with [Playwright](https://playwright.dev), install the browsers once:
 
-`PLAYWRIGHT_BROWSERS=chromium,firefox,webkit npm run test-browser`
+```shell
+npx playwright install chromium firefox webkit
+```
 
-the demo page (`examples/demo`) gets tested in the same browsers:  
+then run the tests, after a change of the source code run `npm run build` first:
 
-`npm run test-demo`
+```shell
+npm run test-browser
+```
 
-the simple waveform example has its own test, it builds the example, starts its server and uses the page like a user would:  
+this uses Chromium, for other browsers set `PLAYWRIGHT_BROWSERS` to a comma separated list, for example in a bash shell:
 
-`npm run example-install` (only once)  
-`npm run test-example`
+```shell
+PLAYWRIGHT_BROWSERS=chromium,firefox,webkit npm run test-browser
+```
 
-to run a single test, use its name:  
+### the demo page
 
-`npm run test-build` (compiles the unit tests)  
-`node --test --test-name-pattern="a peak of 0 paints nothing" ".test-build/test/unit/*.test.js"`
+the demo page (`examples/demo`, published on [GitHub Pages](https://chrisweb.github.io/waveform-visualizer/)) has its own tests, they use the same browsers:
+
+```shell
+npm run test-demo
+```
+
+the page has to work on iOS 16: no CSS nesting, no `color-mix()` and no `light-dark()` in its stylesheet
+
+### the example
+
+the [simple waveform example](examples/simple-waveform/README.md) is a small server and a page with a player, install its dependencies once, then build and test it:
+
+```shell
+npm run example-install
+npm run test-example
+```
 
 ## publishing
 
-The steps to publish a version on npm are in [docs/publishing.md](docs/publishing.md)
+the steps to publish a version on npm are in [docs/publishing.md](docs/publishing.md)
