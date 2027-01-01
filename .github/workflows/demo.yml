@@ -1,0 +1,48 @@
+name: Demo page
+
+# publishes examples/demo on GitHub Pages, from the branch of the stable version
+# (in the settings of the repository the github-pages environment has to allow
+# this branch to deploy)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+# two jobs: github does not always list a new artifact right away, a publish step
+# directly behind the upload did not find it. When publishing fails, run only
+# the failed job again (a second upload in the same run can not be published)
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      # only copies files, the build of the library is part of the repository
+      - run: npm run demo-build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: .demo-build
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

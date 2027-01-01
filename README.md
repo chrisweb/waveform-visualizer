@@ -1,355 +1,330 @@
 [![waveform-visualizer npm version](https://img.shields.io/npm/v/waveform-visualizer.svg?style=flat)](https://www.npmjs.com/package/waveform-visualizer)
-[![waveform-visualizer minified size](https://img.shields.io/bundlephobia/min/waveform-visualizer?style=flat)](https://www.npmjs.com/package/waveform-visualizer)
-[![waveform-visualizer license](https://img.shields.io/github/license/chrisweb/waveform-visualizer)](https://github.com/chrisweb/waveform-visualizer/blob/master/LICENSE)
+[![waveform-visualizer minified and gzipped size](https://img.shields.io/bundlejs/size/waveform-visualizer?style=flat)](https://bundlejs.com/?q=waveform-visualizer)
+[![waveform-visualizer license](https://img.shields.io/github/license/chrisweb/waveform-visualizer)](https://github.com/chrisweb/waveform-visualizer/blob/main/LICENSE)
 
 # waveform-visualizer
 
-Visualizes waveform data (peaks), for example the ones that got generated using: <https://github.com/chrisweb/waveform-data-generator>
+Draws the waveform of a song on a canvas, shows how much of it got played, and lets people click or drag to another position.
 
-![audio waveform visualizer output: waveform image](./docs/images/waveform-visualizer.gif)
+![a waveform, the part that got played has another color](./docs/images/waveform.png)
 
-Waveform created using data that got generated using the [waveform data generator](https://github.com/chrisweb/waveform-data-generator)
+**[Try every option on the demo page](https://chrisweb.github.io/waveform-visualizer/)**, it also shows you the code for your settings.
 
-## installation
+* **Fits your page:** as many peaks as there is room for, [sharp on every screen](#size)
+* **Seeking:** with a click, by [dragging, with the keyboard and with a screen reader](#seeking)
+* **Your colors:** css variables, `currentColor`, gradients, and it [follows a light and dark theme](#colors-of-the-page)
+* **[Stereo](#stereo):** the left channel on top, the right channel below
+* **Small:** no dependencies, TypeScript types included
+* **Works with any player:** you tell it the progress, it tells you where somebody clicked
 
-if you want to use the waveform visualizer in your own project you can install it from npm using the following command:
+It does not play audio and does not analyze it: it draws a list of numbers, the peaks. See [where the peaks come from](#where-the-peaks-come-from).
 
-`npm i waveform-visualizer`
+## Installation
 
-## examples
+```shell
+npm i waveform-visualizer
+```
 
-Check out the [simple waveform example](/examples/simple-waveform/README.md)
+The package is an ES module. To test the next version, when there is a beta on the [releases page](https://github.com/chrisweb/waveform-visualizer/releases), install `waveform-visualizer@beta`.
 
-## documentation
+## Quick start
 
-### vanilla javascript example
+A canvas, and something that plays the song, here an audio element:
 
-Open your project in your favorite IDE (VSCode) and then [install](#installation) the waveform dependency
+```html
+<div>
+    <canvas id="waveform"></canvas>
+</div>
 
-Now that the dependency is installed, import the waveform-visualizer package into your javascript code like this:
+<audio id="player" src="song.mp3" controls></audio>
+```
 
 ```js
 import { Waveform } from 'waveform-visualizer'
-```
 
-if you are using typescript, which is what I will do now for the rest of this example, also import the interfaces so that we have typed options objects (for the core and the layout options), like so:
+const player = document.getElementById('player')
 
-```ts
-import { Waveform, IWaveLayoutOptions, IWaveCoreOptions, IWaveClickCallback } from 'waveform-visualizer'
-```
+const waveform = new Waveform({
+    canvasElement: document.getElementById('waveform'),
+    // the peaks of the song, numbers from 0 to 100
+    data: [22, 32, 25, 27, 58, 66, 71, 64, 80, 77, 93, 68, 42, 35, 20, 8],
+    layout: {
+        fitContainer: true,
+        sharp: true,
+    },
+    dragToSeek: true,
+    // somebody clicked or dragged: tell the player to go there
+    waveformClickCallback: (positionInPercent) => {
+        player.currentTime = (player.duration || 0) * positionInPercent / 100
+    },
+})
 
-next create a layout options object, to tweak the look of the waveform a bit:
-
-```ts
-const waveLayoutOptions: IWaveLayoutOptions = {
-    waveTopPercentage: 50,
-    peakTopFillStyle: 'deepskyblue',
-    peakBottomFillStyle: 'dodgerblue ',
+// the player moved on: draw the progress, in percent
+const showProgress = () => {
+    waveform.draw(player.currentTime / player.duration * 100)
 }
-```
 
-Note: a **fill style** can be a css color name (which is what we use here) or a color hex code or an rgb(a) color, a canvas gradient or a canvas pattern, for more details about what values can be used for the *FillStyle options, check out the [layout options chapter](#layout-options)
+player.addEventListener('timeupdate', showProgress)
+player.addEventListener('seeked', showProgress)
 
-All layout options are optional, at this point we are only setting 3 options:
-
-* the first one is called "waveTopPercentage" and is used to the tell the waveform where the middle is, if you set it to 50 like in this example, then the top of the waveform will be 50% and the bottom 50% too, meaning the top peaks will be a mirror image of the bottom peaks
-* next we set **peakTopFillStyle** to deepskyblue, because we just set the waveTopPercentage to 50% the top half of the waveform peaks will use the **deepskyblue**
-* finally we **peakBottomFillStyle** to **dodgerblue** meaning the bottom half peaks will be another color (of course if you prefer you can also use the same color twice for the bottom as well as the top peaks)
-
-using these 3 options this is the result you will get:
-
-![audio waveform visualizer output: waveform image](./docs/images/waveform_example_50.png)
-
-if you prefer a wave which only displays the top peaks then set the value for **waveTopPercentage** to 100, the result look like this:
-
-![audio waveform visualizer output: waveform image](./docs/images/waveform_example_100.png)
-
-if you want to only display bottom peaks set **waveTopPercentage** to 0:
-
-![audio waveform visualizer output: waveform image](./docs/images/waveform_example_0.png)
-
-and if you want the top peaks to be bigger (70% of the height) than the bottom peaks (30% of the height), then set the value for **waveTopPercentage** to 70:
-
-![audio waveform visualizer output: waveform image](./docs/images/waveform_example_70.png)
-
-Note: You can also change the width of the peaks, the width of the space between peaks and a lot more via the layout options, for a full list of available options and their default values, check out the [layout options chapter](#layout-options) in this readme
-
-Note 2: If you want to see an example of how to use gradient fill styles, check out the client code of the [simple waveform example](/examples/simple-waveform/README.md) in this repository
-
-next we will create a **click callback** function, this callback will get triggered by the waveform every time a user clicks on the waveform, it will accept a parameter called **clickHorizontalPositionInPercent** which is the horizontal position (in percent) of the waveform based on the mouse position, this means that if the user clicks exactly in the middle of the waveform then this value will be 50%, based on that information you can then tell your audio (sound) player to seek (move) to that position of the song:
-
-```ts
-const waveformClickCallback = (clickHorizontalPositionInPercent: number): void => {
-
-    console.log('waveformClickCallback: ', clickHorizontalPositionInPercent)
-
-    // tell the audio player to move to 50% of the sound
-
-}
-```
-
-Next create a core options object and we will add 4 options:
-
-* the out layout options object
-* the data for the waveform peaks
-* our click callback function
-* the ID of the canvas element
-
-```ts
-const waveCoreOptions: IWaveCoreOptions = {
-    layout: waveLayoutOptions,
-    data: [10,16,14,15,17,15,17,18,24,23,21,40,64,66,66,63,68,70,68,70,71,69,68,66,66,67,71,30,29,29,30,67,59,59,69,67,60,64,66,69,64,64,70,66,58,61,36,31,31,31,37,35,31,31,35,36,38,34,36,33,31,50,71,68,55,69,69,62,60,78,59,92,100,98,78,65,63,72,71,68,66,65,65,61,63,62,65,65,66,69,64,70,46,28,29,23,62,64,57,64,70,71,56,61,67,69,62,70,66,58,61,47,33,35,33,33,34,32,32,66,69,57,55,85,78,59,66,65,58,81,86,81,78,61,68,73,57,55,74,84,70,53,75,62,68,72,72,80,66,66,37,30,24,23,67,62,58,66,67,60,58,64,67,65,64,70,66,57,63,68,70,58,61,68,64,59,64,62,73,63,71,71,61,57,47,20,21,20,21,22,22,21,22,25,25,29,25,24,19,21],
-    waveformClickCallback: onWaveClickHandler,
-}
-```
-
-Note: if you want to generate peaks data for one of your songs or sounds, you can for example use another tool I created which is called **waveform-data-generator**, it is written in javascript (nodejs) and available on github too: <https://github.com/chrisweb/waveform-data-generator>
-
-Now it is time to create an instance of the waveform visualizer and pass the core options object to it:
-
-```ts
-const waveform = new Waveform(waveCoreOptions)
-```
-
-Now we need to create an HTML canvas element to display the waveform, open your HTML document and create a new HTML canvas element like so:
-
-```html
-<canvas id="waveformCanvas"></canvas>
-```
-
-then back into our javascript code, get the canvas element and then pass it to the waveform using the **setCanvasElement** method:
-
-```ts
-const canvasElement = document.getElementById(visualizerOptions.canvasElementId) as HTMLCanvasElement
-
-waveform.setCanvasElement(canvasRef.current)
-```
-
-Note: all the options can be set when creating the waveform instance or like above using setters, there are also getters for each option in case you want to read an option and know what value is currently set, for a full list of all setters and getters check out the [waveform methods chapter](#waveform-methods)
-
-If you are not using vanilla javascript but React, then I recommend to use React Hook called [useRef](https://react.dev/reference/react/useRef) instead:
-
-```ts
-const canvasRef = useRef<HTMLCanvasElement>()
-
-waveform.setCanvasElement(canvasRef.current)
-```
-
-Note: for a full react example check out the next chapter [](#react-component-example)
-
-Final step, we need to tell the waveform to perform the initial draw so that something gets painted inside of our canvas element, like so:
-
-```ts
+// nothing gets drawn before the first call
 waveform.draw()
 ```
 
-The draw function has an optional parameter called **range**, the range must be a number between 0 and 100, it tells the waveform at what position your sound (song) currently it, if you have a player and that player allows you to set a callback function when the sound (song) is playing, then you should call the draw function again every time that playing progress callback gets triggered, like so:
+For the next song, replace the peaks and draw again:
 
-```ts
-const playerPlayingProgressCallback = (progressInPercent) => {
-    waveform.draw(progressInPercent)
+```js
+waveform.setWaveData(peaksOfTheNextSong)
+waveform.draw()
+```
+
+## Where the peaks come from
+
+My [waveform-data-generator](https://github.com/chrisweb/waveform-data-generator) computes them from an audio file, in Node.js or on the command line:
+
+```shell
+npx waveform-data-generator song.mp3 --decoder builtin --peaks 1000
+```
+
+Do this once per song, for example when it gets uploaded, and store the list. Any other list of numbers from 0 to 100 works too.
+
+## React
+
+```tsx
+import { useEffect, useRef } from 'react'
+import { Waveform, type IWaveData } from 'waveform-visualizer'
+
+interface IProps {
+    peaks: IWaveData
+    progressInPercent: number
+    onSeek: (positionInPercent: number) => void
 }
-```
 
-To see an example of what it looks like when the range gets modified, check out the animated gif on top of this README or install the example from this repository, which uses an audio player that redraws the waveform element every time its progress callback gets triggered: [simple waveform and audio player example](/examples/simple-waveform/README.md)
+export const WaveformCanvas = ({ peaks, progressInPercent, onSeek }: IProps) => {
 
-If you want to replace the current waveform display with another waveform because your audio player got told to play the next song, then you don't need to create another waveform, just replace the wave peaks from the previous song with the peaks of the current song,like so:
-
-```ts
-waveform.setWaveData(peaksArray)
-```
-
-### React component example
-
-Note: This code does the exact same thing as the previous example but uses React instead of vanilla javascript
-
-React component example to create a waveform:
-
-```ts
-import { useRef, useCallback, useEffect } from 'react'
-import { Waveform, IWaveLayoutOptions, IWaveCoreOptions } from 'waveform-visualizer'
-
-const WaveformComponent = () => {
-
-    const canvasRef = useRef<HTMLCanvasElement>()
+    const canvasRef = useRef<HTMLCanvasElement>(null)
     const waveformRef = useRef<Waveform | null>(null)
 
-    const onWaveClickHandler = useCallback((clickHorizontalPositionInPercent: number): void => {
+    useEffect(() => {
 
-        console.log('waveformClickCallback: ', clickHorizontalPositionInPercent)
-
-        // tell your audio player to move to 50% of the sound
-        // if you need an audio player checkout my other project:
-        // https://github.com/chrisweb/web-audio-api-player
-        //playerRef.current.goToPosition(clickHorizontalPositionInPercent)
-
-    }, [])
-
-    // here is some pseudo code to show you what to when another sound (song) gets played
-    // we replace the wave data (peaks) of the previous song with the data for the current song
-    //playerRef.current.onPlayCallback((sound) => {
-    //    const peaksArray = sound.waveData
-    //    waveformRef.current.setWaveData(peaksArray)
-    //})
-
-    // and here is some pseudo code to show you have to change the range display
-    // when your player is playing a sound (song)
-    // the range value is the playing progress in percent, so a value between 0 and 100
-    //playerRef.current.onPlayingCallback((progressInPercent) => {
-    //    waveformRef.current.draw(progressInPercent)
-    //})
-
-    const initializeWaveform = useCallback(() => {
-
-        const waveLayoutOptions: IWaveLayoutOptions = {
-            waveTopPercentage: 50,
-            peakTopFillStyle: 'deepskyblue',
-            peakBottomFillStyle: 'dodgerblue ',
+        if (canvasRef.current === null) {
+            return
         }
 
-        const waveCoreOptions: IWaveCoreOptions = {
-            layout: waveLayoutOptions,
-            data: [10,16,14,15,17,15,17,18,24,23,21,40,64,66,66,63,68,70,68,70,71,69,68,66,66,67,71,30,29,29,30,67,59,59,69,67,60,64,66,69,64,64,70,66,58,61,36,31,31,31,37,35,31,31,35,36,38,34,36,33,31,50,71,68,55,69,69,62,60,78,59,92,100,98,78,65,63,72,71,68,66,65,65,61,63,62,65,65,66,69,64,70,46,28,29,23,62,64,57,64,70,71,56,61,67,69,62,70,66,58,61,47,33,35,33,33,34,32,32,66,69,57,55,85,78,59,66,65,58,81,86,81,78,61,68,73,57,55,74,84,70,53,75,62,68,72,72,80,66,66,37,30,24,23,67,62,58,66,67,60,58,64,67,65,64,70,66,57,63,68,70,58,61,68,64,59,64,62,73,63,71,71,61,57,47,20,21,20,21,22,22,21,22,25,25,29,25,24,19,21],
-            waveformClickCallback: onWaveClickHandler,
-        }
-
-        const waveform = new Waveform(waveCoreOptions)
+        const waveform = new Waveform({
+            canvasElement: canvasRef.current,
+            layout: { fitContainer: true, sharp: true },
+            dragToSeek: true,
+        })
 
         waveformRef.current = waveform
 
-        waveform.setCanvasElement(canvasRef.current)
+        // removes all the listeners when the component gets unmounted
+        return () => {
+            waveform.destroy()
+            waveformRef.current = null
+        }
 
-        waveform.draw(0)
-
-    }, [onWaveClickHandler])
+    }, [])
 
     useEffect(() => {
-        initializeWaveform()
-        return () => {
-            if (waveformRef.current !== null) {
-                // on component umount, destroy the waveform
-                // the waveform will remove the click event listener
-                waveformRef.current.destroy()
-            }
-        }
-    }, [initializeWaveform])
+        waveformRef.current?.setWaveformClickCallback(onSeek)
+    }, [onSeek])
+
+    useEffect(() => {
+        waveformRef.current?.setWaveData(peaks)
+    }, [peaks])
+
+    useEffect(() => {
+        waveformRef.current?.draw(progressInPercent)
+    }, [peaks, progressInPercent])
 
     return (
-        <div className="audioWaveForm">
-            <canvas ref={canvasRef} width="200px" height="60px" />
+        <div>
+            <canvas ref={canvasRef} />
         </div>
     )
-})
 
-export default WaveformComponent
+}
 ```
 
-## core options
+## Core options
 
-* canvasElement?: [HTMLCanvasElement] (optional, if not set here you must use the **setCanvasElement** method) the canvas element that will get used to draw the waveform
-* data?: [number[]], (optional, if not set here you must use the **setWaveData** method) an array of numbers (list of peaks values)
-* layout?: [IWaveLayoutOptions], (optional, if not set the waveform will use its own default values, can be set later using the **setWaveData** method) a layout options object (for a full list of layout options check out the next [layout options chapter](#layout-options))
-* waveformClickCallback?: [IWaveClickCallback], (optional, if not set here you must use the **setWaveformClickCallback** method) a callback function that will get triggered when the user clicks on the waveform, the first parameter of the callback is a number, it tells you the horizontal position of the click, for example a value of 50 means the user clicked in the middle of the waveform, based on that number you can tell your player to seek to that position of the sound (song), to see a working example check out the client source code of [simple waveform example](/examples/simple-waveform/README.md)
+The options of `new Waveform({ ... })`. All of them are optional and have a [method](#methods) to set them later.
 
-## layout options
+| Option | Type | Default | |
+| --- | --- | --- | --- |
+| `canvasElement` | `HTMLCanvasElement` | | the canvas to draw on |
+| `data` | `number[]` or `number[][]` | | the peaks, numbers from 0 to 100, or two lists of them for [stereo](#stereo) |
+| `layout` | `IWaveLayoutOptions` | | the [layout options](#layout-options) |
+| `waveformClickCallback` | `(positionInPercent: number) => void` | | gets called when somebody clicks on the waveform, with the position from 0 to 100 |
+| `dragToSeek` | `boolean` | `false` | lets people drag the position, see [seeking](#seeking) |
+| `slider` | `IWaveSliderOptions` or `null` | `null` | makes the canvas a slider for the keyboard and for screen readers, see [seeking](#seeking) |
 
-* waveHeightInPixel: [number] (default: 100) the height of the waveform inside of the canvas element
-* waveBackgroundFillStyle: [string (hex, rgb(a) or css color name) | CanvasGradient | CanvasPattern] (default: 'transparent') the background color of the waveform
-* peakWidthInPixel: [number] (default: 2) the width in pixel of a single peak
-* spaceWidthInPixel: [number] (default: 1) the width in pixel of the space between each peak
-* waveTopPercentage: [number] (default: 50) a percentage value that defines how big the top half is compared to the bottom half, a value of 50 means the top and bottom half are each 50% of the total height, a value of 70 would create a waveform where the top peaks are 70% high and the bottom 30% of the total height, a value of 100 would only draw the top peaks and a value of 0 would only draw the bottom peaks
-* peakTopFillStyle: [string (hex, rgb(a) or css color name) | CanvasGradient | CanvasPattern] (default: '#f222ff') the color used for the top peaks outside of the range (initial peak color, beyond the range)
-* peakBottomFillStyle: [string (hex, rgb(a) or css color name) | CanvasGradient | CanvasPattern] (default: '#ff2975') the color used for the bottom peaks outside of the range (initial peak color, beyond the range)
-* peakTopProgressFillStyle: [string (hex, rgb(a) or css color name) | CanvasGradient | CanvasPattern] (default: '#ffd319') the color used for the top peaks that are inside of the range
-* peakBottomProgressFillStyle: [string (hex, rgb(a) or css color name) | CanvasGradient | CanvasPattern] (default: '#ff901f') the color used for the bottom peaks that are inside of the range
+Note: borders and padding of the canvas element count as part of its width when somebody clicks. If you need some, put them on a parent element.
 
-Note: every *FillStyle option accepts as value any [CSS color](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value) (so any color string like 'transparent' or 'blue', any hex color like '#000' (hex for black is the default value) or an rgb(a) color like 'rgb(255,255,255)' or 'rgba(0,0,0,0.8)'), a [canvas gradient](https://developer.mozilla.org/en-US/docs/Web/API/CanvasGradient), or a [canvas pattern](https://developer.mozilla.org/en-US/docs/Web/API/CanvasPattern), read more: [MDN: canvas fillStyle property](https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/fillStyle)
+## Layout options
 
-Note: there is no option for the width of a waveform, the width will be determined by the amount of peaks values are in your data array, the width you set for the peaks and the width for the space between each peak: 
+| Option | Type | Default | |
+| --- | --- | --- | --- |
+| `waveHeightInPixel` | `number` | `100` | the height of the waveform |
+| `waveTopPercentage` | `number` | `50` | how much of the height is above the line, see [below](#above-and-below-the-line) |
+| `peakWidthInPixel` | `number` | `2` | the width of a peak |
+| `spaceWidthInPixel` | `number` | `1` | the space between two peaks |
+| `fitContainer` | `boolean` | `false` | as many peaks as fit into the parent element, see [size](#size) |
+| `sharp` | `boolean` | `false` | draws in the pixels of the screen, see [size](#size) |
+| `waveBackgroundFillStyle` | fill style | `'transparent'` | the background |
+| `peakTopFillStyle` | fill style | `'#f222ff'` | the peaks above the line |
+| `peakBottomFillStyle` | fill style | `'#ff2975'` | the peaks below the line |
+| `peakTopProgressFillStyle` | fill style | `'#ffd319'` | the peaks above the line that got played |
+| `peakBottomProgressFillStyle` | fill style | `'#ff901f'` | the peaks below the line that got played |
+| `peakOpacityPercentage` | `number` | `100` | the opacity of the peaks that did not get played yet, 50 makes them half transparent |
 
-`waveform width = (amount of peaks * peaks width) + ((amount of peaks -1) * peak space width)`
+A **fill style** is any [css color](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value), also the [colors of your page](#colors-of-the-page), a [canvas gradient](https://developer.mozilla.org/en-US/docs/Web/API/CanvasGradient) or a [canvas pattern](https://developer.mozilla.org/en-US/docs/Web/API/CanvasPattern). The client code of the [simple waveform example](/examples/simple-waveform/README.md) uses gradients.
 
-## waveform methods
+### Above and below the line
 
-* setCanvasElement(canvasElement: HTMLCanvasElement): void, to set the canvas element that will be used to draw the waveform
-* getCanvasElement(): HTMLCanvasElement, to get the canvas element
-* setWaveData(data: number[]): void, to set the data array containing the values (numbers) for each peak
-* getWaveData(): number[], to get the data of the peaks
-* setLayoutOptions(layout: IWaveLayoutOptions): void, to pass new layout options to the waveform and change all or some of the layout options after the initialization of the waveform
-* getLayoutOptions(): IWaveLayoutOptions, to get the current layout options
-* setWaveformClickCallback(waveformClickCallback: IWaveClickCallback): void, to add the click callback to the waveform (which will get triggered when the user clicks on the canvas of the waveform)
-* getWaveformClickCallback(): IWaveClickCallback, to get the current click callback
-* draw(range: number, force: boolean): void, if range is not set it will be zero by default, draw will tell the waveform to draw the peaks, range is a percentage value (it must be a number between 0 and 100) the color of the peaks inside of the range percentage can get drawn using a different color to show the current playing progress of the sound (or song), if force is set to true (default false) then the waveform will perform a redraw even if the range did not change (and wave data did not change) since last call
-* destroy(): void, tells the waveform visualizer to shutdown, which removes the click listener
+| `waveTopPercentage` | |
+| --- | --- |
+| `100` | ![only peaks above the line](./docs/images/waveform_example_100.png) |
+| `70` | ![the peaks above the line are bigger than the ones below](./docs/images/waveform_example_70.png) |
+| `50` | ![the peaks below the line mirror the ones above](./docs/images/waveform_example_50.png) |
+| `0` | ![only peaks below the line](./docs/images/waveform_example_0.png) |
 
-## development: build
+## Size
 
-install the latest nodejs (if you haven't already) [nodejs](https://nodejs.org)  
+There is no option for the width. By default the waveform draws all the peaks, so its width depends on your data:
 
-install or update to the latest git version [git scm downloads](https://git-scm.com/downloads) (During installation at the step "choosing the default editor used by Git", if like me you are using visual studio code you might want to chose the new option "use visual studio code as Git's default editor") (also if like me you are on windows, at the step "adjusting your PATH environment", ensure the second radio button option is selected "git from the line and also from 3rd-party software" to ensure git is added to the windows PATH, which will allow you to use git with any command line tool like windows powershell for example)  
+`width = (amount of peaks * peak width) + ((amount of peaks - 1) * space width)`
 
-git clone this repository to get a local copy  
+With two options it adapts to the page instead:
 
-`git clone git@github.com:chrisweb/waveform-visualizer.git`
+```js
+waveform.setLayoutOptions({
+    fitContainer: true,
+    sharp: true,
+})
 
-open your favorite command line tool and go to the root directory of this repository  
+waveform.draw(progressInPercent)
+```
 
-update npm to latest version  
+**`fitContainer`** draws as many peaks as fit into the parent element of the canvas, each one is as high as the loudest of the peaks it stands for. The waveform repaints itself when the parent element gets another width, and when it was hidden and shows up.
 
-`npm install npm@latest -g`
+* Pass enough peaks for the widest place, a few hundred to a thousand. If there are not enough they get repeated.
+* The parent element needs a width of its own (like a normal `div`), not one that depends on its content.
+* In a flex row or a grid give the parent element `min-width: 0` (or use `minmax(0, 1fr)` for the grid column). Otherwise the browser never makes it smaller than the waveform that is already in it.
 
-install the dependencies  
+**`sharp`** draws in the pixels of the screen. Without it a waveform is a bit blurred on a high density screen (most phones and many laptops). The waveform repaints itself when the page gets zoomed or moves to another screen.
 
-`npm i`
+Note: with one of these options the canvas gets its displayed size as inline `width` and `height` style. A size for the canvas in your css (like `width: 100%`) has no effect any more, remove it.
 
-to build the distributions, use the following command:  
+## Colors of the page
 
-`npm run build`
+The fill styles can use the colors of your page: `currentColor` (the text color of the canvas), css variables like `var(--accent)`, and css functions like `light-dark()` or `color-mix()`.
 
-in development you can use watch to have the build getting rebuild every time you edit code / save one of the typescript files  
+For example a waveform in the text color, paler where it did not get played yet:
 
-## development: watch
+```js
+waveform.setLayoutOptions({
+    peakTopFillStyle: 'currentColor',
+    peakBottomFillStyle: 'currentColor',
+    peakTopProgressFillStyle: 'currentColor',
+    peakBottomProgressFillStyle: 'currentColor',
+    peakOpacityPercentage: 50,
+})
+```
 
-`npm run watch`
+The waveform repaints itself when the theme changes: when an attribute (like the class) of the `html` or `body` element changes, and when the system switches between light and dark. If your theme is a class on another element, call `draw(progressInPercent, true)` after you changed it.
 
-## development: linting
+Note: a canvas can not read most of these colors (or only in new browsers), that is why the waveform lets css work them out first. A color that the css of a browser does not know either (for example `color-mix()` in Safari before version 16.2), or a css variable that does not exist, is replaced by the default color of that option, with a warning in the console. To be safe in older browsers use `peakOpacityPercentage` instead of `color-mix()`.
 
-to lint the typescript files  
+## Seeking
 
-`npm run lint`
+A click on the waveform calls the `waveformClickCallback` with the position in percent. Two options add more ways to seek, they use the same callback:
 
-## changelog
+```js
+const waveform = new Waveform({
+    canvasElement: canvasElement,
+    data: peaks,
+    waveformClickCallback: (positionInPercent) => {
+        // the duration is NaN until the player knows it
+        player.currentTime = (player.duration || 0) * positionInPercent / 100
+    },
+    dragToSeek: true,
+    slider: {
+        label: 'Position in the song',
+        valueText: (positionInPercent) => {
+            return Math.round((player.duration || 0) * positionInPercent / 100) + ' seconds'
+        },
+    },
+})
+```
 
-See [github releases page](https://github.com/chrisweb/waveform-visualizer/releases)
+**`dragToSeek`** lets people drag the position with the mouse or a finger. The waveform follows the pointer, the callback gets called once, when the pointer is released. Calls of `draw()` during a drag do not disturb it. The escape key goes back to the position of the player. A vertical swipe on the waveform still scrolls the page, a horizontal one always drags (a waveform that is wider than the element around it can not be swiped sideways any more).
 
-## contributing (help / PRs appreciated 😊)
+**`slider`** makes the canvas a slider that has the focus like a form element: the arrow keys move the position by one step, page up and page down by two steps, home and end go to the start and the end. Screen readers announce it with these options:
 
-you should first open a ticket and explain what fix or improvement you want to provide on the [github issues page](https://github.com/chrisweb/waveform-visualizer/issues) of this project (remember the github ticket number you will need it for the commit message later on)
+| Slider option | Type | Default | |
+| --- | --- | --- | --- |
+| `label` | `string` | required | what the slider is called, in the language of your page |
+| `stepInPercent` | `number` | `5` | how far an arrow key moves the position |
+| `valueText` | `(positionInPercent: number) => string` | | what a screen reader says instead of the percentage |
 
-go the [github page of this project](https://github.com/chrisweb/waveform-visualizer) and hit the fork button  
+Note: after the callback got called the waveform stays at the new position until the next `draw()`. If your player needs a moment to get there, call `draw()` again when it arrived (for example in its `seeked` event), otherwise the waveform jumps back to the old position in between.
 
-follow the instructions in the previous section ["development: build"](#development-build), but instead of cloning this projects repository, clone your own fork of the project  
+Note: if your page already has a slider for the position (like the one of an `audio` element with controls), leave the `slider` option off and add `aria-hidden="true"` to the canvas, one slider is enough for a screen reader.
 
-`git clone git@github.com:YOUR_USERNAME/waveform-visualizer.git`
+## Stereo
 
-when you are done coding, commit your local changes (if your commit is related to a ticket start your commit message with the "#TICKER_NUMBER", this will "link" the commit to the ticket)  
+If you pass two lists of peaks, the first one (left channel) is drawn above the line and the second one (right channel) below:
 
-`git commit -m "#TICKER_NUMBER commit message"`
+```js
+waveform.setWaveData([
+    [10, 45, 80, 62],
+    [12, 40, 95, 58],
+])
+```
 
-now open your forks github URL in your browser and hit the pull request button
+That is the format the [waveform-data-generator](https://github.com/chrisweb/waveform-data-generator) uses for separate channels. If there are more than two lists only the first two get drawn, with a warning in the console.
 
-## note to self: publish package on npmjs.com
+## Methods
 
-login to npmjs.com  
+| Method | |
+| --- | --- |
+| `draw(range?: number, force?: boolean)` | draws the waveform, `range` is the progress in percent (default 0), see below |
+| `destroy()` | removes all the listeners and the attributes of the slider, the drawing stays. Call it when the canvas goes away, in React when the component gets unmounted |
+| `setCanvasElement(canvasElement)`<br>`getCanvasElement()` | the canvas to draw on |
+| `setWaveData(data)`<br>`getWaveData()` | the peaks, or two lists of them for [stereo](#stereo) |
+| `setLayoutOptions(layout)`<br>`getLayoutOptions()` | all or some of the [layout options](#layout-options), the others stay the way they are |
+| `setWaveformClickCallback(callback)`<br>`getWaveformClickCallback()` | the function that gets called when somebody clicks on the waveform |
+| `setDragToSeek(isEnabled)`<br>`getDragToSeek()` | turns [dragging](#seeking) on or off |
+| `setSlider(slider)`<br>`getSlider()` | makes the canvas a [slider](#seeking), changes its options (for example when the language of the page changes), or turns it off (`null`) |
 
-`npm login`
+**When does it draw?** Setters never draw, their changes show at the next `draw()`. `draw()` only repaints if something changed since the last call, so you can call it as often as your player reports its progress. `draw(range, true)` repaints in any case. A range that is not a number (the progress is `NaN` as long as the duration of a song is not known) is drawn like a range of 0.
 
-!!! before using the next the command ensure the version of your package in the package.json has been updated  
+After the first `draw()` the waveform repaints itself in the cases described in [size](#size), [colors of the page](#colors-of-the-page) and [seeking](#seeking).
 
-publish a new version on npmjs  
+**TypeScript:** the types `IWaveCoreOptions`, `IWaveLayoutOptions`, `IWaveSliderOptions`, `IWaveClickCallback` and `IWaveData` can be imported from the package.
 
-`npm publish`
+## Coming from version 4
 
-## license
+Version 5 keeps the API of version 4, the new features are off by default. What existing code can notice, and why, is in [ticket #32](https://github.com/chrisweb/waveform-visualizer/issues/32). These are the ones to look at first:
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details
+* every waveform has its own layout options, before they were shared by all the waveforms of a page
+* the waveform starts at the left edge of the canvas, before it started half a peak width further right
+* if you scaled the canvas with css to fit your page, use [`fitContainer`](#size) instead
+
+## Examples and related projects
+
+* the [demo page](https://chrisweb.github.io/waveform-visualizer/), its source code is in [examples/demo](/examples/demo). The song is [Synthwave Vibe](https://meydan.bandcamp.com/track/synthwave-vibe) by Meydän ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), it is not part of the npm package
+* the [simple waveform example](/examples/simple-waveform/README.md), a small server and a page with a player
+* [waveform-data-generator](https://github.com/chrisweb/waveform-data-generator) turns an audio file into the list of peaks this library draws, [demo page](https://chrisweb.github.io/waveform-data-generator/)
+* [web-audio-api-player](https://github.com/chrisweb/web-audio-api-player) plays songs in the browser, tells the waveform how far they are, and goes to the position somebody clicks on, [demo page](https://chrisweb.github.io/web-audio-api-player/)
+
+## Contributing
+
+Help is welcome 😊 Found a bug or missing something? Open a [ticket](https://github.com/chrisweb/waveform-visualizer/issues). How to build, test and send a pull request is in [CONTRIBUTING.md](CONTRIBUTING.md), what changed in each version on the [releases page](https://github.com/chrisweb/waveform-visualizer/releases).
+
+## License
+
+[MIT](LICENSE)

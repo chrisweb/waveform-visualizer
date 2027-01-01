@@ -1,50 +1,40 @@
-import { Canvas } from './canvas'
-
-export interface IWaveCoreOptions {
-    canvasElement?: HTMLCanvasElement;
-    data?: number[];
-    layout?: IWaveLayoutOptions;
-    waveformClickCallback?: IWaveClickCallback;
-}
-
-export interface IWaveLayoutOptions {
-    readonly waveHeightInPixel?: number;
-    readonly waveBackgroundFillStyle?: string | CanvasGradient | CanvasPattern;
-    readonly peakWidthInPixel?: number;
-    readonly spaceWidthInPixel?: number;
-    readonly waveTopPercentage?: number;
-    readonly peakTopFillStyle?: string | CanvasGradient | CanvasPattern;
-    readonly peakBottomFillStyle?: string | CanvasGradient | CanvasPattern;
-    readonly peakTopProgressFillStyle?: string | CanvasGradient | CanvasPattern;
-    readonly peakBottomProgressFillStyle?: string | CanvasGradient | CanvasPattern;
-}
-
-export interface IWaveClickCallback {
-    (clickHorizontalPositionInPercent: number): void;
-}
+import { Canvas } from './canvas.js'
+import { ColorReader, dependsOnPage, watchTheme } from './colors.js'
+import type { IWaveColors } from './painting.js'
+import { paint } from './painting.js'
+import { fitPeaks, hasChannels, toChannels } from './peaks.js'
+import { Seeking } from './seeking.js'
+import { getContainer, getContentWidth, getDisplayedSize, getGeometry, watchPixelRatio, watchSize } from './sizing.js'
+import { DEFAULT_COLORS, DEFAULT_LAYOUT_OPTIONS } from './options.js'
+import type { IWaveClickCallback, IWaveCoreOptions, IWaveData, IWaveLayoutOptions, IWaveSliderOptions } from './options.js'
 
 export class Waveform {
 
-    static layoutOptions: IWaveLayoutOptions = {
-        waveHeightInPixel: 100,
-        waveBackgroundFillStyle: 'transparent',
-        peakWidthInPixel: 2,
-        spaceWidthInPixel: 1,
-        waveTopPercentage: 50,
-        peakTopFillStyle: '#f222ff',
-        peakBottomFillStyle: '#ff2975',
-        peakTopProgressFillStyle: '#ffd319',
-        peakBottomProgressFillStyle: '#ff901f'
-    }
+    // the default values, every waveform starts with a copy of them
+    static layoutOptions: IWaveLayoutOptions = { ...DEFAULT_LAYOUT_OPTIONS }
 
     protected _canvasContext!: CanvasRenderingContext2D
     protected _canvasElement!: HTMLCanvasElement
-    protected _waveData: number[] = []
-    protected _waveLayoutOptions: IWaveLayoutOptions = Waveform.layoutOptions
-    protected _firstDrawing = true
-    protected _latestRange: number | null = null
-    protected _plugins: [] = []
+    protected _waveData: IWaveData = []
+    // every waveform has its own copy of the default layout options, the
+    // options of one waveform must not change the others (or the defaults)
+    protected _waveLayoutOptions: IWaveLayoutOptions = { ...Waveform.layoutOptions }
+    // the range of the latest draw(), null before the first one
+    protected _range: number | null = null
+    // the position in percent that is displayed: the range, or where the user
+    // moved it to
+    protected _position = 0
+    protected _dragToSeek = false
+    protected _slider: IWaveSliderOptions | null = null
+    // everything the latest painting depends on, null if the next draw has to
+    // paint in any case
+    protected _painted: unknown[] | null = null
+    protected _colorReader: ColorReader | null = null
+    // what gets watched to know when to paint again, by name
+    protected _watchers = new Map<string, { subject: object, stop: () => void }>()
+    protected _isDestroyed = false
     protected _waveClickCallback: IWaveClickCallback | null = null
+    protected _seeking: Seeking | null = null
 
     constructor(waveCoreOptions?: IWaveCoreOptions) {
 
@@ -66,19 +56,53 @@ export class Waveform {
                 this.setWaveformClickCallback(waveCoreOptions.waveformClickCallback)
             }
 
+            if (waveCoreOptions.dragToSeek !== undefined) {
+                this.setDragToSeek(waveCoreOptions.dragToSeek)
+            }
+
+            if (waveCoreOptions.slider !== undefined) {
+                this.setSlider(waveCoreOptions.slider)
+            }
+
         }
 
     }
 
     public setCanvasElement(canvasElement: HTMLCanvasElement): void {
 
-        this._canvasElement = canvasElement
+        if (canvasElement !== undefined && canvasElement === this._canvasElement && !this._isDestroyed) {
+            // the same canvas again (it may have the focus): only paint it again
+            this._painted = null
+            return
+        }
 
         const canvas = new Canvas()
 
-        this._canvasContext = canvas.getContext(canvasElement)
+        // this throws if the element can not be used, the current canvas
+        // element (if there is one) then stays
+        const canvasContext = canvas.getContext(canvasElement)
 
-        this._addClickWaveListener()
+        // the listeners of the canvas element that gets replaced
+        this.destroy()
+
+        this._canvasElement = canvasElement
+        this._canvasContext = canvasContext
+
+        this._colorReader = new ColorReader(canvasElement)
+        this._isDestroyed = false
+
+        // nothing got painted on the new canvas yet
+        this._painted = null
+
+        this._seeking = new Seeking(canvasElement, {
+            canReport: () => { return this._waveClickCallback !== null },
+            report: (positionInPercent) => { this._reportPosition(positionInPercent) },
+            getPosition: () => { return this._position },
+            showPosition: (positionInPercent) => { this._showPosition(positionInPercent) },
+            showPlayerPosition: () => { this._showPosition(this._range ?? 0) },
+        })
+        this._seeking.setDragToSeek(this._dragToSeek)
+        this._seeking.setSlider(this._slider)
 
     }
 
@@ -88,17 +112,21 @@ export class Waveform {
 
     }
 
-    public setWaveData(data: number[]): void {
+    public setWaveData(data: IWaveData): void {
 
-        // reset the _latestRange to allow a new
-        // draw even if the range did not change
-        this._latestRange = null
+        // the next draw paints even if the range did not change
+        this._painted = null
 
-        this._waveData = data
+        // no data (for example a song that has no peaks) is the same as empty data
+        this._waveData = data ?? []
+
+        if (hasChannels(this._waveData) && this._waveData.length > 2) {
+            console.warn(`only the first two channels get drawn, the wave data has ${this._waveData.length}`)
+        }
 
     }
 
-    public getWaveData(): number[] {
+    public getWaveData(): IWaveData {
 
         return this._waveData
 
@@ -106,7 +134,11 @@ export class Waveform {
 
     public setLayoutOptions(layout: IWaveLayoutOptions): void {
 
+        // the next draw compares the options with the ones of the latest
+        // painting, and repaints if at least one of them is different
         Object.assign(this._waveLayoutOptions, layout)
+
+        this._colorReader?.reset()
 
     }
 
@@ -128,40 +160,29 @@ export class Waveform {
 
     }
 
-    protected _addClickWaveListener(): void {
+    public setDragToSeek(isEnabled: boolean): void {
 
-        this._canvasElement.addEventListener('click', this._canvasElementClick.bind(this))
-
-    }
-
-    protected _removeClickWaveListener(): void {
-
-        this._canvasElement.removeEventListener('click', this._canvasElementClick.bind(this))
+        this._dragToSeek = isEnabled
+        this._seeking?.setDragToSeek(isEnabled)
 
     }
 
-    protected _canvasElementClick(event: MouseEvent): void {
+    public getDragToSeek(): boolean {
 
-        if (this._waveClickCallback !== null) {
-
-            event.preventDefault()
-
-            const canvasHorizontalPositionInPixel = this._getMouseHorizontalPosition(event)
-            const pixelsPerPercent = this._canvasElement.width / 100
-            const clickHorizontalPositionInPercent = canvasHorizontalPositionInPixel / pixelsPerPercent
-
-            this._waveClickCallback(clickHorizontalPositionInPercent)
-
-        }
+        return this._dragToSeek
 
     }
 
-    protected _getMouseHorizontalPosition(event: MouseEvent): number {
+    public setSlider(slider: IWaveSliderOptions | null): void {
 
-        const boundingClientRectangle = this._canvasElement.getBoundingClientRect()
-        const position = event.clientX - boundingClientRectangle.left
+        this._slider = slider
+        this._seeking?.setSlider(slider)
 
-        return position
+    }
+
+    public getSlider(): IWaveSliderOptions | null {
+
+        return this._slider
 
     }
 
@@ -171,12 +192,13 @@ export class Waveform {
      */
     public draw(range: number = 0, force = false): void {
 
-        // measure fps
-        //this.fps();
+        if (this._canvasElement === undefined) {
+            // nothing to draw on
+            console.warn('can not draw, no canvas element set')
+            return
+        }
 
-        const peaksLength = this._waveData.length
-
-        if (peaksLength === 0) {
+        if (toChannels(this._waveData).top.length === 0) {
             // nothing to draw
             console.warn('can not draw, peaks array (waveData) is empty')
             return
@@ -187,88 +209,206 @@ export class Waveform {
             return
         }
 
-        // the canvas width is the width of all the peaks, plus the width of
-        // all the spaces, the amount of spaces is equal to the amount of peaks
-        // minus one
-        const canvasWidth = (peaksLength * this._waveLayoutOptions.peakWidthInPixel!) + ((peaksLength - 1) * this._waveLayoutOptions.spaceWidthInPixel!)
+        // a range that is not a number is a range of 0: the progress of a song
+        // is NaN as long as its duration is not known
+        // (javascript code can pass it as a string)
+        this._range = Number(range) || 0
 
-        let peaksRange = 0
+        if (force) {
+            this._painted = null
+            this._colorReader!.reset()
+        }
 
-        const peaksPercentage = peaksLength / 100
+        this._watchPage()
 
-        peaksRange = Math.round(range * peaksPercentage)
+        // the user decides during a drag, the player gets its turn afterwards
+        if (!this._seeking?.isDragging()) {
+            this._showPosition(this._range)
+        }
 
-        // if the range did not change since last draw don't redraw
-        // except if force is true
-        if (peaksRange === this._latestRange && !force) {
+    }
+
+    protected _reportPosition(positionInPercent: number): void {
+
+        // from now on this is where the player is, it may be paused and not
+        // call draw()
+        if (this._range !== null) {
+            this._range = positionInPercent
+        }
+
+        this._waveClickCallback!(positionInPercent)
+
+    }
+
+    protected _showPosition(positionInPercent: number): void {
+
+        this._position = positionInPercent
+        this._seeking?.updateSlider()
+
+        // the host decides about the first painting
+        if (this._range !== null) {
+            this._paint()
+        }
+
+    }
+
+    // paints the current position, if that changes anything
+    protected _paint(): void {
+
+        const layout = this._waveLayoutOptions
+        const canvasElement = this._canvasElement
+        const channels = toChannels(this._waveData)
+
+        if (channels.top.length === 0) {
             return
         }
 
-        this._latestRange = peaksRange
+        let availableWidth: number | null = null
 
-        const canvasHeight = this._waveLayoutOptions.waveHeightInPixel!
+        if (layout.fitContainer) {
 
-        // canvas dimensions
-        this._canvasElement.height = canvasHeight
-        this._canvasElement.width = canvasWidth
+            const container = getContainer(canvasElement)
 
-        // each peak is the line and the line width is the peak width
-        this._canvasContext.lineWidth = this._waveLayoutOptions.peakWidthInPixel!
-
-        // the max height of the top peaks
-        const topPeakMaxHeightInPixel = this._waveLayoutOptions.waveHeightInPixel! * (this._waveLayoutOptions.waveTopPercentage! / 100)
-
-        // the max height of the bottom peaks
-        const bottomPeakMaxHeightInPixel = this._waveLayoutOptions.waveHeightInPixel! * ((100 - this._waveLayoutOptions.waveTopPercentage!) / 100)
-
-        // canvas background fill style
-        this._canvasContext.fillStyle = this._waveLayoutOptions.waveBackgroundFillStyle || 'transparent'
-        this._canvasContext.fillRect(0, 0, canvasWidth, canvasHeight)
-
-        let i
-
-        for (i = 0; i < peaksLength; i++) {
-
-            let topStrokeFillStyle
-            let bottomStrokeFillStyle
-
-            if (i < peaksRange) {
-
-                topStrokeFillStyle = this._waveLayoutOptions.peakTopProgressFillStyle || '#ffd319'
-                bottomStrokeFillStyle = this._waveLayoutOptions.peakBottomProgressFillStyle || '#ff901f'
-
-            } else {
-
-                topStrokeFillStyle = this._waveLayoutOptions.peakTopFillStyle || '#f222ff'
-                bottomStrokeFillStyle = this._waveLayoutOptions.peakBottomFillStyle || '#ff2975'
-
+            if (container === null) {
+                console.warn('can not draw, the canvas element has no parent element to fit into')
+                return
             }
 
-            const peakHeightInPercent = this._waveData[i]
-
-            // the horizontal position of a peak
-            const peakHorizontalPosition = ((i + 1) * this._waveLayoutOptions.peakWidthInPixel!) + (i * this._waveLayoutOptions.spaceWidthInPixel!)
-
-            // waveform top
-            this._canvasContext.beginPath()
-            this._canvasContext.moveTo(peakHorizontalPosition, topPeakMaxHeightInPixel)
-            this._canvasContext.lineTo(peakHorizontalPosition, topPeakMaxHeightInPixel - (topPeakMaxHeightInPixel * (peakHeightInPercent / 100)))
-            this._canvasContext.strokeStyle = topStrokeFillStyle
-            this._canvasContext.stroke()
-
-            // waveform bottom
-            this._canvasContext.beginPath()
-            this._canvasContext.moveTo(peakHorizontalPosition, topPeakMaxHeightInPixel)
-            this._canvasContext.lineTo(peakHorizontalPosition, topPeakMaxHeightInPixel + (bottomPeakMaxHeightInPixel * (peakHeightInPercent / 100)))
-            this._canvasContext.strokeStyle = bottomStrokeFillStyle
-            this._canvasContext.stroke()
+            availableWidth = getContentWidth(container)
 
         }
+
+        const pixelRatio = canvasElement.ownerDocument.defaultView?.devicePixelRatio ?? 1
+        const geometry = getGeometry(layout, channels.top.length, availableWidth, pixelRatio)
+        const { peaksAmount, canvasWidth, canvasHeight, ratio } = geometry
+
+        if (peaksAmount < 1) {
+            // the container is not displayed (or too narrow). The canvas
+            // already gets its height, the page must not move when the
+            // container shows up
+            if (canvasElement.height !== Math.floor(canvasHeight)) {
+                canvasElement.height = canvasHeight
+                this._setDisplayedSize({ height: canvasHeight / ratio })
+            }
+            this._painted = null
+            return
+        }
+
+        const playedPeaksAmount = Math.round(this._position * (peaksAmount / 100))
+        const colors = this._readColors()
+
+        const painted = [playedPeaksAmount, peaksAmount, ratio, ...Object.values(layout), ...Object.values(colors)]
+
+        if (this._painted !== null && painted.every((value, index) => { return Object.is(value, this._painted![index]) })) {
+            return
+        }
+
+        this._painted = painted
+        this._setDisplayedSize({ height: canvasHeight / ratio, width: canvasWidth / ratio })
+
+        paint(canvasElement, this._canvasContext, {
+            channels: { top: fitPeaks(channels.top, peaksAmount), bottom: fitPeaks(channels.bottom, peaksAmount) },
+            playedPeaksAmount: playedPeaksAmount,
+            geometry: geometry,
+            colors: colors,
+            opacity: layout.peakOpacityPercentage! / 100,
+        })
+
+    }
+
+    // a sharp canvas has more pixels than it is displayed with, and css of the
+    // page (like a width of 100%) must not stretch a waveform that fits
+    protected _setDisplayedSize(size: Record<string, number>): void {
+
+        const displayedSize = getDisplayedSize(this._canvasElement)
+
+        if (!this._waveLayoutOptions.sharp && !this._waveLayoutOptions.fitContainer) {
+            displayedSize.undo()
+            return
+        }
+
+        Object.entries(size).forEach(([name, pixels]) => {
+            displayedSize.setStyle(name, `${pixels}px`)
+        })
+
+    }
+
+    protected _readColors(): IWaveColors {
+
+        const layout = this._waveLayoutOptions
+        const colorReader = this._colorReader!
+
+        const read = (color: IWaveLayoutOptions['peakTopFillStyle'], defaultColor: string) => {
+            return colorReader.read(color || defaultColor, defaultColor)
+        }
+
+        return {
+            background: read(layout.waveBackgroundFillStyle, DEFAULT_COLORS.background),
+            top: read(layout.peakTopFillStyle, DEFAULT_COLORS.top),
+            bottom: read(layout.peakBottomFillStyle, DEFAULT_COLORS.bottom),
+            topProgress: read(layout.peakTopProgressFillStyle, DEFAULT_COLORS.topProgress),
+            bottomProgress: read(layout.peakBottomProgressFillStyle, DEFAULT_COLORS.bottomProgress),
+        }
+
+    }
+
+    // starts (or stops) to watch what the waveform depends on
+    protected _watchPage(): void {
+
+        const layout = this._waveLayoutOptions
+        const canvasElement = this._canvasElement
+        const view = canvasElement.ownerDocument.defaultView
+
+        // a document without a window never changes
+        if (this._isDestroyed || view === null) {
+            return
+        }
+
+        const paintAgain = () => { this._paint() }
+
+        const container = layout.fitContainer ? getContainer(canvasElement) : null
+
+        this._watch('size', container, (element) => { return watchSize(element, paintAgain) })
+        this._watch('pixel ratio', layout.sharp ? view : null, (window) => { return watchPixelRatio(window, paintAgain) })
+
+        const usesPageColors = Object.values(layout).some(dependsOnPage)
+
+        this._watch('theme', usesPageColors ? canvasElement : null, (element) => {
+            return watchTheme(element, () => {
+                this._colorReader!.reset()
+                this._paint()
+            })
+        })
+
+    }
+
+    // subject: what gets watched, null to stop
+    protected _watch<T extends object>(name: string, subject: T | null, start: (subject: T) => () => void): void {
+
+        const watcher = this._watchers.get(name)
+
+        if (watcher?.subject === subject) {
+            return
+        }
+
+        watcher?.stop()
+        this._watchers.delete(name)
+
+        if (subject !== null) {
+            this._watchers.set(name, { subject: subject, stop: start(subject) })
+        }
+
     }
 
     public destroy(): void {
 
-        this._removeClickWaveListener()
+        this._isDestroyed = true
+
+        this._seeking?.stop()
+        this._seeking = null
+        this._watchers.forEach((watcher) => { watcher.stop() })
+        this._watchers.clear()
 
     }
+
 }
