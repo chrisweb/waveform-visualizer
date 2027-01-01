@@ -81,7 +81,7 @@ The example client is compiled with plain `tsc`, without a bundler, so its relat
 
 - `dist/` is committed: rebuild it and include it when the source changes (CI fails when it does not match). The `build/` folders of the example client and server are ignored.
 - ESLint enforces single quotes, no semicolons, and interface names starting with `I` (`IWaveCoreOptions`). Internal members are `protected` with a `_` prefix.
-- The README is the API documentation: update its options and methods sections when the public API changes, and its development sections when the scripts change.
+- The README is the API documentation: update its options and methods tables when the public API changes, and run its code examples after changing them. The development sections are in `CONTRIBUTING.md` (update them when the scripts change).
 
 ## Releases
 
@@ -90,7 +90,7 @@ Every release follows these steps:
 1. Make sure there is a ticket (a GitHub issue) that explains everything that is in the release, like #14.
 2. Work on a ticket branch, never directly on `main`. Branch names are descriptive snake_case (`tooling_tests_and_bug_fixes`), commit messages start with the ticket number (`#14 add tests`).
 3. Merge into `main` only when everything is fully tested, for a stable release. For a beta release, merge into the `beta` branch.
-4. The user publishes the releases on npm manually: never run `npm publish`, not as a dry run either. The full list of commands is in the README ("note to self: publish package on npmjs.com"): prepare everything up to its step 5 (version, branch, checks, `npm pack --dry-run`), then hand the remaining steps to the user. A beta version has to be published with `npm publish --tag beta`, without the tag it becomes the `latest` version.
+4. The user publishes the releases on npm manually: never run `npm publish`, not as a dry run either. The full list of commands is in `docs/publishing.md`: prepare everything up to its step 5 (version, branch, checks, `npm pack --dry-run`), then hand the remaining steps to the user. A beta version has to be published with `npm publish --tag beta`, without the tag it becomes the `latest` version.
 5. After the user confirmed the release is on npm (`npm view waveform-visualizer dist-tags`), publish a release note on GitHub with its releases tool (`gh release create`, a beta with `--prerelease --target beta`). The git tags have no `v` prefix (`5.0.0-beta.0`), the release titles do (`v5.0.0-beta.0`).
 6. When the stable release is done, mark the ticket as resolved, with a reference to the PR (closes PR #XY).
 
