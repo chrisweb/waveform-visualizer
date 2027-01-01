@@ -192,7 +192,7 @@ function writeCode(layout) {
         ...(elements.dragToSeek.checked ? ['    dragToSeek: true,'] : []),
         ...(elements.slider.checked ? ['    slider: { label: \'Seek\' },'] : []),
         '    waveformClickCallback: (percent) => {',
-        '        player.currentTime = player.duration * percent / 100',
+        '        player.currentTime = (player.duration || 0) * percent / 100',
         '    },',
         '})',
         '',
