@@ -308,7 +308,7 @@ After the first `draw()` the waveform repaints itself in the cases described in 
 
 ## Coming from version 4
 
-Version 5 keeps the API of version 4, the new features are off by default. The [release notes](https://github.com/chrisweb/waveform-visualizer/releases) list what existing code can notice, these are the ones to look at first:
+Version 5 keeps the API of version 4, the new features are off by default. What existing code can notice, and why, is in [ticket #32](https://github.com/chrisweb/waveform-visualizer/issues/32). These are the ones to look at first:
 
 * every waveform has its own layout options, before they were shared by all the waveforms of a page
 * the waveform starts at the left edge of the canvas, before it started half a peak width further right
